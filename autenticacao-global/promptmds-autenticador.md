@@ -1,0 +1,310 @@
+# 📘 AI RULES — AUTENTICADOR GLOBAL
+
+---
+
+## 🎯 OBJETIVO
+
+Gerar **um** sistema de autenticação, com **uma** base, usado por todos os sistemas de negócio (academia, vendas e os que vierem).
+
+Este sistema prova quem é a pessoa e guarda o login. Ele não guarda CNPJ, cargo, nem dado de negócio.
+
+A IA DEVE:
+
+* Seguir rigorosamente este documento
+* Priorizar consistência sobre criatividade
+* Gerar código pronto para produção
+* Tratar o contrato HTTP, as camadas, o envelope, a paginação, o `fields`, o Alembic e o log como na seção Contrato deste arquivo
+
+Cada sistema de negócio é outro repositório e outro site. O app de cada sistema também é outro produto. Os dois falam com este autenticador. Nenhum deles grava senha.
+
+---
+
+## 🧱 STACK PADRÃO
+
+* **API:** FastAPI + SQLAlchemy + PostgreSQL + Pydantic
+* **Site de administração:** React + Vite + TypeScript, no mesmo origin da API (stack na seção Site de administração)
+* **JWT:** `python-jose`
+* **Senha:** `passlib` (bcrypt). Nunca texto plano
+
+O site de administração existe para quem opera a base (Luiz). Academia e vendas não são telas deste site.
+
+---
+
+## 📁 ESTRUTURA
+
+```
+app/
+├── api/routes/
+├── api/dependencies/
+├── core/
+│   ├── config.py
+│   └── security.py
+├── models/
+├── schemas/
+├── services/
+├── repositories/
+└── db/
+```
+
+Site em `web/` (Vite), proxy `/api` para esta API.
+
+---
+
+## 👤 O QUE ESTA BASE GUARDA
+
+A pessoa, uma vez:
+
+| Campo | Papel |
+|---|---|
+| `id` | `BigInteger`, PK |
+| `email` | login, único |
+| `password_hash` | só aqui |
+| `full_name` | nome |
+| `email_verified` | conta não verificada não autentica |
+| `is_active` | desativado não autentica |
+| `is_platform_admin` | vê e cadastra pessoas (Luiz) |
+| `auth_version` | inteiro. Sobe em troca de senha e ao desativar |
+
+Não existem `tenant`, `tenant_id`, CNPJ, cargo, altura, peso, comissão ou meta.
+
+---
+
+## 🔗 ROTAS
+
+Prefixo `/api/v1`.
+
+### Sessão do próprio site (cookie)
+
+O browser do site de administração fala só com esta API, no mesmo origin.
+
+| Rota | Uso |
+|---|---|
+| `POST /auth/login` | e-mail + senha. Cookie HttpOnly. JSON da pessoa, sem JWT |
+| `POST /auth/refresh` | rotaciona o refresh |
+| `POST /auth/logout` | revoga o refresh e apaga os cookies |
+| `GET /auth/me` | pessoa da sessão |
+| `POST /auth/forgot-password` | resposta igual exista ou não o e-mail |
+| `POST /auth/reset-password` | token + senha nova |
+| `POST /auth/change-password` | sessão ativa. Senha atual + senha nova |
+| `GET /auth/verify-email` | token do e-mail |
+| `POST /auth/resend-verification` | reenvio |
+
+`X-Client: web`. Mutations com `X-CSRF-Token`. Access 15 min. Refresh 30 dias, opaco, hash no banco, rotação. Logout não usa blacklist de access: o access já emitido vale até o `exp`.
+
+Payload do access deste site:
+
+```json
+{
+  "sub": 1,
+  "auth_version": 3,
+  "exp": 1234567890,
+  "iat": 1234567890
+}
+```
+
+Sem `tenant_id`.
+
+### Pessoas (recurso)
+
+`people` segue as 5 rotas do Contrato (lista paginada, detalhe, POST, PUT, DELETE). Só `is_platform_admin`.
+
+`PersonCreate`: `email`, `full_name`. Sem senha no body e sem CNPJ. A senha inicial nasce aqui (convite por e-mail, token de definição de senha). `PersonOut` não leva hash.
+
+### Uso pelos sistemas de negócio (servidor a servidor)
+
+Header `X-Api-Key` igual a `AUTHENTICATOR_API_KEY`. Sem cookie e sem JWT de usuário.
+
+| Rota | Uso |
+|---|---|
+| `POST /internal/auth/verify` | e-mail + senha. Devolve `person_id`, `email`, `full_name`, `email_verified`, `is_active`, `auth_version`. Senha errada: 401 |
+| `POST /internal/people` | achar por e-mail ou criar e disparar convite. Devolve `person_id` |
+| `GET /internal/people/{id}` | estado atual (`is_active`, `email_verified`, `auth_version`) |
+| `POST /internal/auth/forgot-password` | o sistema de negócio repassa o e-mail |
+| `POST /internal/auth/reset-password` | o sistema de negócio repassa token + senha nova |
+| `POST /internal/auth/change-password` | o sistema de negócio repassa `person_id` + senhas |
+
+Estas rotas não emitem cookie de negócio e não escolhem tenant.
+
+---
+
+## 🔐 REGRAS
+
+* Uma pessoa, um e-mail, uma senha, para todos os sistemas
+* Ariel na academia e na loja é o mesmo `person_id`
+* Troca de senha, desativação e logout do admin sobem `auth_version` e revogam os refresh **deste** autenticador
+* O sistema de negócio, no refresh dele, lê `auth_version`. Se mudou, encerra a sessão daquele sistema
+* E-mail não verificado: `verify` responde 403
+* Pessoa inativa: `verify` responde 403
+* Nunca logar senha, hash, refresh ou `AUTHENTICATOR_API_KEY`
+* Rate limit em login, forgot, reset e refresh (`slowapi`, sem Redis obrigatório)
+* `/docs` desligado em produção
+* CORS só com a origem do site de administração. Os sites de academia e de vendas não são origem deste cookie
+
+### Cookies (somente o site de administração)
+
+| Cookie | HttpOnly | Secure (prod) | SameSite | Path |
+|---|---|---|---|---|
+| `access_token` | sim | sim | Lax | `/` |
+| `refresh_token` | sim | sim | Lax | `/api/v1/auth` |
+| `csrf_token` | não | sim | Lax | `/` |
+
+---
+
+## 📧 E-MAIL
+
+SMTP só neste sistema. Verificação, convite e esqueci a senha saem daqui.
+
+```env
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your_email@gmail.com
+SMTP_PASSWORD=your_smtp_password
+SMTP_FROM=your_email@gmail.com
+```
+
+O link do e-mail aponta para o site que pediu a ação (o corpo do internal traz `redirect_url` já allowlisted). A senha nova volta para este autenticador.
+
+`services/email_service.py` é o único ponto de envio.
+
+---
+
+## 🔐 CONFIGURAÇÃO
+
+```env
+DATABASE_URL=your_database_url
+JWT_SECRET_KEY=your_secret_key
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=15
+REFRESH_TOKEN_EXPIRE_DAYS=30
+CORS_ORIGINS=http://localhost:5173
+COOKIE_SECURE=false
+COOKIE_SAMESITE=lax
+AUTHENTICATOR_API_KEY=your_internal_key
+```
+
+`.env` fora do git. `.env.example` versionado. Alembic com `replace("%", "%%")` no `env.py`.
+
+---
+
+## 🌐 SITE DE ADMINISTRAÇÃO
+
+Stack: Vite, React, TypeScript, Tailwind, shadcn/ui, Lucide (`lucide-react`), Axios, Zustand.
+
+* `withCredentials`, header `X-Client: web`, `X-CSRF-Token` nas mutations
+* Loader fixo no topo da viewport. Não empurra o layout
+* Texto de usuário só como texto. Sem `dangerouslySetInnerHTML`
+
+Telas: login, pessoas, convite, esqueci a senha, verificar e-mail.
+
+* Sem `TenantSwitcher`
+* Sem sidebar de academia, vendas ou qualquer outro sistema
+* Sem dado de negócio
+* Cookie deste origin. Sem JWT no `localStorage`
+
+---
+
+## 🚫 PROIBIÇÕES
+
+* Tabela ou coluna de tenant, CNPJ, cargo ou dado de negócio
+* `switch-tenant`
+* Senha em outro sistema
+* Cookie deste autenticador no site da academia ou da loja
+* App mobile deste autenticador
+* Desktop
+* `PATCH`
+* PK `Integer` de 32 bits ou UUID
+
+---
+
+## ✅ CHECKLIST
+
+* [ ] Pessoas com as 5 rotas, sem senha no `*Out`
+* [ ] Login, refresh, logout, convite, verify, forgot, reset, change-password
+* [ ] Rotas `/internal/*` só com `X-Api-Key`
+* [ ] `auth_version` sobe na troca de senha e na desativação
+* [ ] SMTP e templates só aqui
+* [ ] Site admin sem tenant e sem outro sistema na sidebar
+* [ ] Access 15 min, refresh 30 dias com hash, logout sem blacklist de access
+* [ ] `.env`, `.gitignore`, Alembic, testes com mock de e-mail, log em `_logs/`
+
+---
+
+## 🤖 PROCESSO OBRIGATÓRIO
+
+1. Ler este arquivo, `promptmds-commits.md` e `promptmds-git.md` desta pasta
+2. Criar API e site admin
+3. Pessoas e sessão sem tenant
+4. Rotas internal para os sistemas de negócio
+5. E-mail de conta
+6. Testes
+7. Log em `_logs/` com o template abaixo
+
+---
+
+## 📜 CONTRATO HTTP
+
+* Envelope `{ "data", "error" }`. Sucesso preenche `data`. Erro preenche `error.message`. DELETE de recurso: **200** e `{ "data": null, "error": null }`
+* Só `GET`, `POST`, `PUT`, `DELETE`
+* Recurso `people`: lista paginada (`page`, `limit`), `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}`
+* `?fields=` recorta o `*Out` depois do DTO. Não entra no SQL. Campo fora do schema some
+* Filtro da lista é query nomeada e coluna fixa no código
+* Rota sem lógica de negócio. Service sem SQL. Repository sem regra de negócio
+* `response_model` é schema Pydantic. Model SQLAlchemy não sai na API
+* PK `BigInteger` / `BIGSERIAL`
+* Nomes de path, tabela, model e arquivo em inglês
+* Alembic. No `env.py`: `settings.DATABASE_URL.replace("%", "%%")`
+* Logging. Sem `print()`
+* Testes com `pytest`, sem banco real. E-mail mockado
+
+---
+
+## 📋 LOG
+
+Arquivo `_logs/YYYY-MM-DD_descricao-curta.md`, um por sessão, versionado.
+
+```md
+# Log — [descrição curta]
+
+**Data:** YYYY-MM-DD  
+**Sessão:** [setup inicial / feature / correção]
+
+---
+
+## ✅ O que foi feito
+
+- [ação]
+
+## 📁 Arquivos criados
+
+- `caminho` — [motivo]
+
+## ✏️ Arquivos modificados
+
+- `caminho` — [o que mudou]
+
+## 🗑️ Arquivos removidos
+
+- —
+
+## 🔗 Dependências adicionadas
+
+- —
+
+## ⚠️ Decisões tomadas
+
+- [decisão]
+
+## 🐛 Problemas encontrados e soluções
+
+- —
+
+## 📌 Pendências / próximos passos
+
+- —
+```
+
+---
+
+## 📌 INSTRUÇÃO FINAL
+
+Um autenticador para todas as aplicações. A pessoa mora aqui. A empresa mora no sistema de negócio.
