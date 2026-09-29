@@ -1,6 +1,6 @@
 # Autenticação global
 
-Markdowns para gerar o autenticador. Uma base. Pessoa, login e senha. Sem CNPJ e sem dado de negócio.
+Markdowns para gerar o autenticador. Uma base. Pessoa, CPF, e-mail e senha. O admin global entra com e-mail. Os sistemas entram com CPF. Sem CNPJ e sem dado de negócio.
 
 | Arquivo | Quando ler |
 |---|---|

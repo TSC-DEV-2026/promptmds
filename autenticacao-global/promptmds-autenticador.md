@@ -57,15 +57,18 @@ A pessoa, uma vez:
 | Campo | Papel |
 |---|---|
 | `id` | `BigInteger`, PK |
-| `email` | login, único |
+| `cpf` | login dos sistemas de negócio. Único, só dígitos |
+| `email` | obrigatório, único. Convite, verificação e troca de senha. Não é o login dos sistemas |
 | `password_hash` | só aqui |
 | `full_name` | nome |
-| `email_verified` | conta não verificada não autentica |
+| `email_verified` | o link do e-mail foi confirmado. Não trava o login |
 | `is_active` | desativado não autentica |
-| `is_platform_admin` | vê e cadastra pessoas (Luiz) |
+| `is_platform_admin` | opera esta base. Nasce por seed |
 | `auth_version` | inteiro. Sobe em troca de senha e ao desativar |
 
 Não existem `tenant`, `tenant_id`, CNPJ, cargo, altura, peso, comissão ou meta.
+
+O admin global nasce por seed: uma pessoa com `is_platform_admin`, CPF, e-mail e senha. Ele vê a base, corrige CPF ou e-mail e desativa a pessoa em todos os sistemas. Não escolhe cargo nem empresa. Cliente de academia ou de vendas não passa por ele.
 
 ---
 
@@ -79,7 +82,7 @@ O browser do site de administração fala só com esta API, no mesmo origin.
 
 | Rota | Uso |
 |---|---|
-| `POST /auth/login` | e-mail + senha. Cookie HttpOnly. JSON da pessoa, sem JWT |
+| `POST /auth/login` | e-mail + senha. Só `is_platform_admin`. Cookie HttpOnly. JSON da pessoa, sem JWT |
 | `POST /auth/refresh` | rotaciona o refresh |
 | `POST /auth/logout` | revoga o refresh e apaga os cookies |
 | `GET /auth/me` | pessoa da sessão |
@@ -108,7 +111,7 @@ Sem `tenant_id`.
 
 `people` segue as 5 rotas do Contrato (lista paginada, detalhe, POST, PUT, DELETE). Só `is_platform_admin`.
 
-`PersonCreate`: `email`, `full_name`. Sem senha no body e sem CNPJ. A senha inicial nasce aqui (convite por e-mail, token de definição de senha). `PersonOut` não leva hash.
+`PersonCreate`: `cpf`, `email`, `full_name`. Sem senha no body e sem CNPJ. CPF só dígitos, único. A senha inicial nasce aqui (convite por e-mail, token de definição de senha). `PersonOut` não leva hash.
 
 ### Uso pelos sistemas de negócio (servidor a servidor)
 
@@ -116,8 +119,8 @@ Header `X-Api-Key` igual a `AUTHENTICATOR_API_KEY`. Sem cookie e sem JWT de usu�
 
 | Rota | Uso |
 |---|---|
-| `POST /internal/auth/verify` | e-mail + senha. Devolve `person_id`, `email`, `full_name`, `email_verified`, `is_active`, `auth_version`. Senha errada: 401 |
-| `POST /internal/people` | achar por e-mail ou criar e disparar convite. Devolve `person_id` |
+| `POST /internal/auth/verify` | CPF + senha. Devolve `person_id`, `cpf`, `email`, `full_name`, `email_verified`, `is_active`, `auth_version`. Senha errada: 401. E-mail não verificado não recusa. Pessoa inativa: 403 |
+| `POST /internal/people` | achar por CPF ou criar. Corpo: `cpf`, `email`, `full_name`. `password` opcional. Sem senha: dispara o convite para a pessoa definir a senha. Com senha: grava o hash e não dispara esse convite. CPF já existente: devolve o mesmo `person_id`, não troca a senha e não altera o e-mail já gravado. Resposta: `person_id` e `created` |
 | `GET /internal/people/{id}` | estado atual (`is_active`, `email_verified`, `auth_version`) |
 | `POST /internal/auth/forgot-password` | o sistema de negócio repassa o e-mail |
 | `POST /internal/auth/reset-password` | o sistema de negócio repassa token + senha nova |
@@ -129,12 +132,14 @@ Estas rotas não emitem cookie de negócio e não escolhem tenant.
 
 ## 🔐 REGRAS
 
-* Uma pessoa, um e-mail, uma senha, para todos os sistemas
+* Uma pessoa, um CPF, um e-mail, uma senha, para todos os sistemas
+* O admin global entra neste site com e-mail e senha. Os sistemas de negócio conferem CPF e senha
 * Ariel na academia e na loja é o mesmo `person_id`
 * Troca de senha, desativação e logout do admin sobem `auth_version` e revogam os refresh **deste** autenticador
 * O sistema de negócio, no refresh dele, lê `auth_version`. Se mudou, encerra a sessão daquele sistema
-* E-mail não verificado: `verify` responde 403
+* E-mail não verificado não impede o `verify`. O e-mail segue para convite, verificação e troca de senha
 * Pessoa inativa: `verify` responde 403
+* CPF normalizado para só dígitos antes de gravar e antes de buscar
 * Nunca logar senha, hash, refresh ou `AUTHENTICATOR_API_KEY`
 * Rate limit em login, forgot, reset e refresh (`slowapi`, sem Redis obrigatório)
 * `/docs` desligado em produção
@@ -194,7 +199,7 @@ Stack: Vite, React, TypeScript, Tailwind, shadcn/ui, Lucide (`lucide-react`), Ax
 * Loader fixo no topo da viewport. Não empurra o layout
 * Texto de usuário só como texto. Sem `dangerouslySetInnerHTML`
 
-Telas: login, pessoas, convite, esqueci a senha, verificar e-mail.
+Telas: login por e-mail, pessoas (CPF e e-mail), convite, esqueci a senha, verificar e-mail.
 
 * Sem `TenantSwitcher`
 * Sem sidebar de academia, vendas ou qualquer outro sistema
@@ -205,6 +210,8 @@ Telas: login, pessoas, convite, esqueci a senha, verificar e-mail.
 
 ## 🚫 PROIBIÇÕES
 
+* Login deste site por CPF
+* Sessão neste site para quem não é `is_platform_admin`
 * Tabela ou coluna de tenant, CNPJ, cargo ou dado de negócio
 * `switch-tenant`
 * Senha em outro sistema
@@ -218,6 +225,9 @@ Telas: login, pessoas, convite, esqueci a senha, verificar e-mail.
 
 ## ✅ CHECKLIST
 
+* [ ] CPF único, só dígitos. Login dos sistemas por CPF. Login deste site por e-mail, só `is_platform_admin`
+* [ ] Admin global criado por seed (CPF, e-mail e senha)
+* [ ] E-mail não verificado não recusa o `verify`
 * [ ] Pessoas com as 5 rotas, sem senha no `*Out`
 * [ ] Login, refresh, logout, convite, verify, forgot, reset, change-password
 * [ ] Rotas `/internal/*` só com `X-Api-Key`
@@ -233,7 +243,7 @@ Telas: login, pessoas, convite, esqueci a senha, verificar e-mail.
 
 1. Ler este arquivo, `promptmds-commits.md` e `promptmds-git.md` desta pasta
 2. Criar API e site admin
-3. Pessoas e sessão sem tenant
+3. Pessoas e sessão sem tenant. Admin global por seed
 4. Rotas internal para os sistemas de negócio
 5. E-mail de conta
 6. Testes
