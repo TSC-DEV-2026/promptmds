@@ -34,7 +34,7 @@ Use estes arquivos para criar academia, vendas ou o próximo negócio (API, site
 | `promptmds-commits.md` | Mensagem de commit e SemVer |
 | `promptmds-git.md` | Branch, pull request e release |
 
-O login do site e do app chama a API deste sistema. Essa API pergunta ao autenticador.
+O login do site e do app é CPF e senha, na API deste sistema. Essa API pergunta ao autenticador. O admin global entra no autenticador com e-mail e senha.
 
 ---
 

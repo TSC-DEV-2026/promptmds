@@ -123,7 +123,7 @@ Não criar `GET` de coleção sem paginação. Não colocar `cpf` (nem outro fil
 
 ### O que **não** é recurso (não forçar as 5 rotas)
 
-* Sessão e conta: login, refresh, logout, forgot/reset, change-password, switch-tenant (repassam senha ao autenticador; switch-tenant é só desta API)
+* Sessão e conta: register, login, refresh, logout, forgot/reset, change-password, switch-tenant (register e login repassam senha ao autenticador; switch-tenant é só desta API)
 * Catálogo de recursos (`GET /meta/resources`) — só leitura; sem POST/PUT/DELETE
 * Download de arquivo
 * Health / webhooks, se existirem
@@ -224,12 +224,13 @@ Em `schemas/` (ex.: `user.py`):
 
 | Schema | Método | Papel |
 |---|---|---|
-| `MembershipCreate` | POST | body do vínculo neste sistema: `email` e `role`. Sem senha e sem `tenant_name`. O tenant ativo vem do JWT |
+| `MembershipCreate` | POST | body do vínculo neste sistema: `cpf`, `email` e `role`. Sem senha e sem `tenant_name`. O tenant ativo vem do JWT. O CPF vai ao autenticador; este banco grava `person_id` |
+| `RegisterCreate` | POST | cadastro público: `full_name`, `cpf`, `email`, `company_name`, `password`. Sem CNPJ |
 | `TenantCreate` | POST | body da empresa deste sistema: `name` e `document` (CNPJ, só dígitos) |
 | `TenantOut` | GET | empresa. Leva `id`, `name`, `slug`, `document` |
 | `*Out` / `*ListOut` | GET | resposta do recurso. Lista magra só se for diferente do detalhe |
 
-O mesmo padrão em todo recurso do negócio. Sem `UserResponse1`. Não existe `RegisterCreate`: pessoa e senha ficam no autenticador.
+O mesmo padrão em todo recurso do negócio. Sem `UserResponse1`. `RegisterCreate` só no cadastro público. Pessoa e senha continuam no autenticador. Este banco não grava senha nem o CPF de login.
 
 ### Regras adicionais
 
@@ -705,7 +706,7 @@ O tenant é a empresa deste sistema. No exemplo, o CNPJ. Academia e vendas são 
 ### Modelo de dados
 
 * Todo recurso de negócio tem `tenant_id`
-* `Tenant`: `id` (`BigInteger`), `name`, `slug`, `document` (CNPJ, só dígitos, único neste banco)
+* `Tenant`: `id` (`BigInteger`), `name`, `slug`, `document` (CNPJ, só dígitos, único neste banco quando preenchido). Cadastro público deixa `document` vazio
 * `Membership`: `person_id` (id da pessoa no autenticador), `tenant_id`, `role`. Sem senha e sem hash
 * A mesma pessoa pode ter vários memberships neste sistema (duas academias, dois CNPJs) e outros memberships em outro sistema, no banco daquele sistema
 * O `tenant_id` ativo entra no JWT **desta** API e na dependency `get_current_tenant`
@@ -713,8 +714,11 @@ O tenant é a empresa deste sistema. No exemplo, o CNPJ. Academia e vendas são 
 ### Quem cria a empresa e o vínculo
 
 * `POST /api/v1/tenants` com `TenantCreate` (`name`, `document`). Quem já é admin de algum tenant deste sistema pode criar outra empresa e passa a ser admin dela
-* `POST /api/v1/memberships` com `email` e `role`, no tenant ativo. Esta API chama `POST /internal/people` no autenticador (acha ou cria a pessoa e dispara o convite). Grava só o membership
-* O primeiro tenant e o primeiro admin entram por seed, não por cadastro público
+* `POST /api/v1/memberships` com `cpf`, `email` e `role`, no tenant ativo. Esta API chama `POST /internal/people` sem senha (acha ou cria a pessoa e dispara o convite). Grava só o membership (`person_id`, `tenant_id`, `role`)
+* O operador deste sistema nasce por seed: a primeira empresa e o primeiro admin. A pessoa desse admin já existe no autenticador (CPF e senha). O seed daqui grava só a empresa e o membership. Cliente novo não depende desse seed
+* `POST /api/v1/auth/register` é público (`RegisterCreate`). Cria a empresa (`name` = `company_name`, sem CNPJ) e o membership `admin` de quem se cadastrou. Repassa `cpf`, `email`, `full_name` e `password` uma vez ao autenticador e não grava a senha. CPF novo: a resposta abre sessão, no mesmo contrato do login. CPF já existente: não altera a senha nem o e-mail de lá; cria a empresa e o vínculo; a resposta não abre sessão e traz `must_login: true` para a pessoa entrar com a senha que já tem
+* Prazo e limite de teste são dados da empresa neste sistema. Este playbook não define quantos dias nem o que o teste corta: não inventar
+* O CNPJ não entra no cadastro público. Preencher `document` depois não está definido aqui: não inventar a tela
 * A pessoa não informa `tenant_id` para escolher contexto, fora o `switch-tenant`
 
 ### Slug da empresa
@@ -817,9 +821,9 @@ A senha é verificada no autenticador. O cookie e o Bearer que o site e o app gu
 
 ### Login
 
-1. O site ou o app chama `POST /api/v1/auth/login` **desta** API (e-mail + senha)
+1. O site ou o app chama `POST /api/v1/auth/login` **desta** API (CPF + senha)
 2. `authenticator_client` chama `POST /internal/auth/verify`
-3. 401 ou 403 do autenticador são repassados (senha, e-mail não verificado, pessoa inativa)
+3. 401 é senha errada. 403 é pessoa inativa, ou senha certa sem membership neste sistema. E-mail não verificado não recusa
 4. Esta API busca os memberships do `person_id`
 5. Emite o access com `sub` = `person_id`, `tenant_id` (se já houver um) e `auth_version`
 6. Grava o refresh **aqui**, com o `auth_version` recebido
@@ -862,9 +866,9 @@ Web: `Set-Cookie` e JSON sem JWT. App: JSON `{ access_token, refresh_token }`.
 
 ### Proibições
 
-* Coluna `password` ou `password_hash` neste banco
-* `POST /auth/register` criando pessoa e tenant juntos
-* JWT sem `tenant_id` nas rotas de negócio (antes da escolha da empresa o cliente só pode chamar login, refresh, logout e switch-tenant)
+* Coluna `password`, `password_hash` ou CPF de login neste banco
+* `POST /auth/register` gravando senha, pedindo CNPJ ou inventando prazo de teste
+* JWT sem `tenant_id` nas rotas de negócio (antes da escolha da empresa o cliente só pode chamar register, login, refresh, logout e switch-tenant)
 * Chamar o autenticador fora de `authenticator_client.py`
 * Logar senha ou `AUTHENTICATOR_API_KEY`
 * `X-Client: desktop`
@@ -934,7 +938,7 @@ Via middleware da API ou reverse proxy. Obrigatórios:
 
 ### Força bruta (auth)
 
-Limitar tentativas em `login`, `forgot-password`, `reset-password` e `refresh` (por IP e, no login, por e-mail). Sem isso a senha cai em brute force.
+Limitar tentativas em `register`, `login`, `forgot-password`, `reset-password` e `refresh` (por IP; no login, por CPF; no forgot, por e-mail). Sem isso a senha cai em brute force.
 
 * Biblioteca sugerida: `slowapi` (não exigir Redis em projeto novo)
 * `forgot-password` sempre responde igual, exista ou não o e-mail
@@ -1006,7 +1010,8 @@ Verificação de e-mail, convite, esqueci a senha e troca de senha são do auten
 * Não hashear senha aqui
 * Não gravar token de reset aqui
 * Não configurar SMTP de conta aqui
-* E-mail não verificado: o autenticador responde 403 e esta API repassa o 403
+* E-mail não verificado não recusa o login. A verificação continua disponível e não bloqueia a sessão
+* Esqueci a senha e a troca de senha seguem por e-mail
 * Esqueci a senha responde igual exista ou não o e-mail
 
 ---
@@ -1034,7 +1039,10 @@ Verificação de e-mail, convite, esqueci a senha e troca de senha são do auten
 
 * Slug com colisão → `base-slug-1`, `base-slug-2`, slug final com no máximo 100 caracteres
 * `POST /tenants` grava `name`, `slug` e `document`
-* `POST /memberships` chama o autenticador e grava membership sem senha
+* `POST /memberships` chama o autenticador sem senha e grava membership sem senha e sem CPF
+* `POST /auth/register` com CPF novo repassa a senha uma vez, abre sessão e não grava hash
+* `POST /auth/register` com CPF já existente não troca a senha, cria a empresa e o admin, não abre sessão e devolve `must_login: true`
+* Login com CPF, senha certa e e-mail não verificado, com membership → access emitido
 * Login com senha certa e sem membership neste sistema → 403
 * Login com membership único → access com esse `tenant_id`
 * `auth_version` diferente no refresh → 401 e refresh local revogado
@@ -1210,13 +1218,15 @@ No JSON o id sai como número. Cliente (TypeScript `number`, Dart `int`) tipa co
 * [ ] Uso de `.env`
 * [ ] `.gitignore` criado
 * [ ] Sessão desta API (access 15 min + refresh 30 dias, hash local, logout revoga o refresh daqui)
-* [ ] Login confere a senha no autenticador e só então emite o JWT com `person_id` e `tenant_id`
+* [ ] Login confere CPF e senha no autenticador e só então emite o JWT com `person_id` e `tenant_id`
+* [ ] E-mail não verificado não recusa o login
 * [ ] Web: cookies HttpOnly + CSRF. App: Bearer sem cookie
 * [ ] CORS com origens explícitas e credentials (`CORS_ORIGINS`)
 * [ ] Cabeçalhos de segurança e `/docs` desligado em produção
 * [ ] Rate limit nas rotas de auth
 * [ ] Tenant = empresa (CNPJ em `document`). Troca só com `switch-tenant`
-* [ ] Membership sem senha. Pessoa criada ou achada no autenticador
+* [ ] Membership sem senha e sem CPF de login. Pessoa achada por CPF no autenticador
+* [ ] Cadastro público cria empresa e admin sem gravar senha e sem CNPJ. CPF já existente devolve `must_login: true`
 * [ ] Slug da empresa com colisão e teto de 100 caracteres
 * [ ] Forgot, reset e change-password só repassados. Sem SMTP de conta aqui
 * [ ] Cloudflare R2 + `storage_service` implementados (mesmo sem tela de upload)
@@ -1244,7 +1254,7 @@ No JSON o id sai como número. Cliente (TypeScript `number`, Dart `int`) tipa co
 11. Aplicar middleware
 12. Sessão: login via autenticador, cookie no web, Bearer no app, refresh local
 13. Segurança básica (CORS+credentials, CSRF web, headers, rate limit, docs off em produção)
-14. Tenant (empresa/CNPJ), membership e `switch-tenant`
+14. Tenant (empresa/CNPJ), membership, cadastro público e `switch-tenant`
 15. Repasse de forgot, reset e change-password. Sem hash local
 16. Configurar migrations (com `.replace("%", "%%")` no `alembic/env.py`)
 17. Implementar testes

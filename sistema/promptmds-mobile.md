@@ -155,7 +155,7 @@ return response.data['data'];
 ### Interceptor de response
 
 - Tratar erros globais
-- Detectar `401` (exceto login e refresh): tentar o refresh **uma vez** e repetir a chamada
+- Detectar `401` (exceto register, login e refresh): tentar o refresh **uma vez** e repetir a chamada
 - Se o refresh falhar, limpar tokens e redirecionar para login
 
 ---
@@ -193,14 +193,16 @@ return response.data['data'];
 
 ### Funcionalidades obrigatórias no app
 
-- Login na API deste sistema (a senha segue para o autenticador por essa API)
+- Login na API deste sistema com CPF e senha (a senha segue para o autenticador por essa API)
+- Cadastro público: nome, CPF, e-mail, nome da empresa e senha. Sem CNPJ. `POST /auth/register`
+- CPF já existente: a API devolve `must_login: true` e não troca a senha. O app pede para entrar com a senha atual
 - Logout
-- Esqueci a senha e troca de senha (a API deste sistema repassa)
+- Esqueci a senha e troca de senha (a API deste sistema repassa; o campo continua o e-mail)
 - Troca de empresa (tenant / CNPJ) entre as empresas **deste** sistema
+- E-mail não verificado não bloqueia a área logada
 
 ### Fora do app
 
-- Cadastro público que cria pessoa e empresa juntas
 - Senha gravada no aparelho
 - Entrada no outro sistema de negócio
 - Cookie do autenticador
@@ -237,7 +239,7 @@ lib/features/auth/
 ## 🛂 PROTEÇÃO DE ROTAS
 
 - Usar `go_router` com `redirect` global baseado no estado de autenticação
-- Separar rotas públicas (login, forgot/reset password) das privadas (área logada)
+- Separar rotas públicas (register, login, forgot/reset password) das privadas (área logada)
 - O `redirect` do router deve verificar o `authProvider` e redirecionar para `/login` se necessário
 
 ```dart
@@ -249,6 +251,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final isAuthenticated = authState.token != null;
       final isAuthRoute = state.matchedLocation == '/login' ||
+          state.matchedLocation == '/register' ||
           state.matchedLocation == '/forgot-password' ||
           state.matchedLocation == '/reset-password';
 
@@ -561,7 +564,8 @@ Thumbs.db
 - [ ] Upload de arquivo via API (R2); sem credencial Cloudflare no app
 - [ ] Uso de `.env` com `flutter_dotenv`
 - [ ] `.gitignore` criado
-- [ ] Login e logout na API deste sistema, com `X-Client: mobile`
+- [ ] Login com CPF e senha, e logout, na API deste sistema, com `X-Client: mobile`
+- [ ] Cadastro público sem CNPJ. `must_login` leva ao login. E-mail não verificado não bloqueia a área logada
 - [ ] Token no JSON + `flutter_secure_storage` (sem cookie de auth)
 - [ ] `API_URL` em HTTPS no release (sem HTTP claro)
 - [ ] Interceptors do Dio configurados (Bearer + refresh em 401)

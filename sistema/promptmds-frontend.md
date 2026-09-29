@@ -66,7 +66,7 @@ Vale para **sistema de gerenciamento** (backoffice, ERP, painel logado com vári
 - A sidebar não lista outros sistemas (academia dentro do site de vendas, ou o contrário)
 - Ícones Lucide em cada item
 - Item ativo destacado; TenantSwitcher no header ou no rodapé da sidebar
-- Login, forgot-password e páginas públicas **não** mostram a sidebar
+- Register, login, forgot-password e páginas públicas **não** mostram a sidebar
 
 ### Proibido nesse tipo de produto
 
@@ -132,9 +132,8 @@ getResource(name: string): Promise<ResourceOut>
 ### Interceptor de response
 
 - Tratar erros globais
-- Detectar `401` (exceto `/auth/login` e `/auth/refresh`): tentar o refresh **uma vez** (`POST` com credentials) e repetir a chamada
+- Detectar `401` (exceto `/auth/login`, `/auth/register` e `/auth/refresh`): tentar o refresh **uma vez** (`POST` com credentials) e repetir a chamada
 - Se o refresh falhar, chamar logout na API (se possível), limpar o store e redirecionar para login
-- Detectar `403` com mensagem de e-mail não verificado e redirecionar para página de verificação
 
 ---
 
@@ -171,11 +170,11 @@ getResource(name: string): Promise<ResourceOut>
 - Access em cookie HttpOnly; refresh em cookie HttpOnly; CSRF em cookie **não** HttpOnly + header `X-CSRF-Token`
 - Header `X-Client: web` em todas as chamadas (ver interceptors)
 - Access token: **15 minutos**. Refresh token: **30 dias**. Ambos obrigatórios (a API define; o JS não lê os JWT)
-- O formulário de login chama a API **deste** sistema. O browser não chama o autenticador direto e não recebe o cookie dele
+- O formulário de login chama a API **deste** sistema com CPF e senha. O browser não chama o autenticador direto e não recebe o cookie dele
 - Login **não** grava token no `localStorage` nem no store — só usuário/tenant. Cookies vêm no `Set-Cookie` desta API
 - Logout deve chamar `POST /auth/logout` **antes** de limpar o store. A tela trata a sessão como encerrada na hora. O access já emitido vale até o `exp` (no máximo 15 min)
 - Nunca armazenar senha, JWT de sessão ou refresh no frontend
-- 403 de e-mail não verificado: página de aviso. O reenvio passa pela API deste sistema
+- E-mail não verificado não bloqueia a área logada. Esqueci a senha e troca de senha continuam por e-mail
 - Tenant é a empresa (CNPJ) **deste** sistema. `switch-tenant` renova o cookie e o store. Dado do tenant anterior sai da tela
 
 ---
@@ -185,7 +184,6 @@ getResource(name: string): Promise<ResourceOut>
 - Rotas privadas devem exigir autenticação
 - Criar componente/guard (ex: `PrivateRoute`)
 - Redirecionar usuário não autenticado para login
-- Redirecionar usuário sem e-mail verificado para página de verificação pendente
 - Redirecionar usuário sem tenant ativo para seleção de tenant (quando aplicável)
 
 ---
@@ -245,21 +243,28 @@ type AuthState = {
 
 ## 📧 FUNCIONALIDADES DE CONTA (OBRIGATÓRIO)
 
-As telas ficam neste site. A API deste sistema repassa senha e verificação ao autenticador. Não há cadastro público que crie pessoa e empresa juntas. Pessoa nova chega por convite.
+As telas ficam neste site. A API deste sistema repassa senha e verificação ao autenticador. Funcionário novo chega por convite. O dono da empresa pode criar a própria conta.
+
+### Cadastro público
+
+- Página `/register`: nome, CPF, e-mail, nome da empresa e senha. Sem CNPJ
+- Chama `POST /api/v1/auth/register` nesta API
+- CPF novo: a API abre a sessão (cookie). Entrar na área logada
+- CPF já existente: a API devolve `must_login: true`, sem sessão. A tela pede para entrar com a senha que a pessoa já tem
+- Não guardar a senha depois do envio
 
 ### Verificação de e-mail
 
-- Depois do convite, a pessoa vê que o e-mail foi enviado
-- Criar página de verificação pendente (`/verify-email`) com opção de reenvio
+- O link confirma o e-mail. Não bloqueia rotas privadas
 - Criar página/rota de callback (`/verify-email/confirm?token=<token>`) que consome `GET /api/v1/auth/verify-email?token=<token>`
-- Após verificação bem-sucedida, redirecionar para login com mensagem de sucesso
-- Enquanto e-mail não verificado, bloquear acesso às rotas privadas
+- Após verificação bem-sucedida, seguir para a área logada se já houver sessão; senão, para o login
+- Reenvio fica disponível na conta. Não existe página que prenda a pessoa até verificar
 
 #### Pages
 
 ```
 pages/
-├── VerifyEmailPending.tsx    ← aviso pós-cadastro + botão de reenvio
+├── Register.tsx              ← nome, CPF, e-mail, empresa e senha
 └── VerifyEmailConfirm.tsx    ← callback do link do e-mail
 ```
 
@@ -267,6 +272,7 @@ pages/
 
 ```ts
 // services/auth.service.ts
+register(payload: { fullName: string, cpf: string, email: string, companyName: string, password: string }): Promise<{ mustLogin: boolean }>
 verifyEmail(token: string): Promise<void>
 resendVerification(email: string): Promise<void>
 ```
@@ -578,7 +584,9 @@ Thumbs.db
 - [ ] Proxy `/api` no mesmo origin (Vite + nginx)
 - [ ] Sem HTML cru de usuário (`dangerouslySetInnerHTML`)
 - [ ] Tratamento global de erros
-- [ ] Proteção de rotas (auth + e-mail verificado + tenant)
+- [ ] Proteção de rotas (auth + tenant)
+- [ ] Login com CPF e senha
+- [ ] Cadastro público (`/register`) sem CNPJ. `must_login` leva ao login
 - [ ] Multi-tenant implementado (store, TenantSwitcher, switch-tenant)
 - [ ] Verificação de e-mail implementada (pending + confirm)
 - [ ] Recuperação de senha implementada (forgot + reset)
@@ -604,7 +612,7 @@ Thumbs.db
 8. Implementar GlobalLoader (fixed no topo, overlay) e useLoaderStore
 9. Conectar tudo
 10. Configurar Axios (`withCredentials`, CSRF, refresh em 401)
-11. Implementar autenticação com cookies e verificação de e-mail
+11. Implementar autenticação com cookies (CPF e senha), cadastro público e verificação de e-mail sem bloquear a sessão
 12. Implementar multi-tenant e TenantSwitcher
 13. Implementar fluxos de senha (forgot, reset, change)
 14. Configurar proteção de rotas

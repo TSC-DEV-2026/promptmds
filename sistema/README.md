@@ -6,7 +6,7 @@ Markdowns para gerar um sistema (academia, vendas ou o próximo). API, site e ap
 |---|---|
 | `promptmds-backend.md` | API. Empresa (CNPJ) é o tenant. Vínculo da pessoa com a empresa |
 | `promptmds-frontend.md` | Site. Troca de empresa dentro deste sistema |
-| `promptmds-mobile.md` | App exclusivo. Login pela API deste sistema |
+| `promptmds-mobile.md` | App exclusivo. Login com CPF e senha, pela API deste sistema |
 | `promptmds-commits.md` | Antes de commit, tag ou bump |
 | `promptmds-git.md` | Antes de branch, pull request ou release |
 
