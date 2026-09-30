@@ -32,7 +32,7 @@ A IA DEVE:
 
 ## 📁 ESTRUTURA DE PASTAS
 
-O site fica em `frontend/` na raiz do repositório. A API fica em `backend/`. Não gerar o Vite na raiz nem em `web/`.
+O site fica em `frontend/` na raiz do repositório. A API fica em `backend/`. O app fica em `mobile/`. As três pastas nascem juntas. Não gerar o Vite na raiz nem em `web/`.
 
 ```
 frontend/

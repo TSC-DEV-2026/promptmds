@@ -15,4 +15,4 @@ Dois usos, os dois obrigatórios:
 
 O sistema de negócio (academia, vendas, app) não sai desta pasta.
 
-O repositório gerado tem `backend/` e `frontend/` na raiz. Sem `mobile/`.
+O repositório gerado tem `backend/`, `frontend/` e `mobile/` na raiz.

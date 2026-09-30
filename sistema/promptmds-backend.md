@@ -36,7 +36,7 @@ A IA DEVE:
 
 ## 📁 ESTRUTURA DE PASTAS
 
-A API deste sistema fica em `backend/` na raiz do repositório. O site fica em `frontend/`. O app, quando existir, fica em `mobile/`. Não colocar `app/`, `main.py` nem Alembic soltos na raiz.
+A API deste sistema fica em `backend/` na raiz do repositório. O site fica em `frontend/`. O app fica em `mobile/`. As três pastas nascem juntas. Não colocar `app/`, `main.py` nem Alembic soltos na raiz.
 
 ```
 backend/
@@ -59,7 +59,7 @@ backend/
 ├── main.py
 └── alembic/
 frontend/
-mobile/           ← só se o pedido incluir o app
+mobile/
 ```
 
 ---

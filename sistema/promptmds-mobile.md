@@ -33,7 +33,7 @@ A IA DEVE:
 
 ## 📁 ESTRUTURA DE PASTAS
 
-O app fica em `mobile/` na raiz do repositório, ao lado de `backend/` e `frontend/`. A pasta `lib/app/` abaixo é o shell do Flutter. Não é a API e não é o site.
+O app fica em `mobile/` na raiz do repositório, ao lado de `backend/` e `frontend/`. As três pastas nascem juntas. A pasta `lib/app/` abaixo é o shell do Flutter. Não é a API e não é o site.
 
 ```
 mobile/

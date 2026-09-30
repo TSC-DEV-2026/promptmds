@@ -2,7 +2,7 @@
 
 Duas pastas. Cada uma é o pacote de markdowns para gerar aquele sistema.
 
-O projeto gerado, autenticador ou sistema de negócio, nasce com duas pastas na raiz: `backend/` (API) e `frontend/` (site). O app Flutter, só quando o pedido incluir, fica em `mobile/` ao lado. O autenticador não tem `mobile/`.
+O projeto gerado, autenticador ou sistema de negócio, nasce com três pastas na raiz: `backend/` (API), `frontend/` (site) e `mobile/` (app).
 
 ---
 
