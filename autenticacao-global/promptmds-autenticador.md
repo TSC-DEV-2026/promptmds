@@ -8,11 +8,17 @@ Gerar **um** sistema de autenticação, com **uma** base, usado por todos os sis
 
 Este sistema prova quem é a pessoa e guarda o login. Ele não guarda CNPJ, cargo, nem dado de negócio.
 
+Dois usos, os dois obrigatórios. Um não substitui o outro:
+
+1. **Validação para os sistemas.** Academia, vendas e o app de cada um conferem CPF e senha aqui, de servidor para servidor (`/internal/*`). Nenhum deles grava senha. Nenhum abre este site.
+2. **Login deste autenticador.** Quem opera a base entra neste site com e-mail e senha. Logado, abre a tela de pessoas e vê se a pessoa está cadastrada (CPF, e-mail, nome, se está ativa). Sem essa sessão, a tela não existe.
+
 A IA DEVE:
 
 * Seguir rigorosamente este documento
 * Priorizar consistência sobre criatividade
 * Gerar código pronto para produção
+* Gerar a API internal **e** o site com login do admin e a tela de consulta de pessoas
 * Tratar o contrato HTTP, as camadas, o envelope, a paginação, o `fields`, o Alembic e o log como na seção Contrato deste arquivo
 
 Cada sistema de negócio é outro repositório e outro site. O app de cada sistema também é outro produto. Os dois falam com este autenticador. Nenhum deles grava senha.
@@ -26,7 +32,7 @@ Cada sistema de negócio é outro repositório e outro site. O app de cada siste
 * **JWT:** `python-jose`
 * **Senha:** `passlib` (bcrypt). Nunca texto plano
 
-O site de administração existe para quem opera a base (Luiz). Academia e vendas não são telas deste site.
+O site de administração é o login deste sistema: quem opera a base entra aqui e consulta pessoas. Academia e vendas não são telas deste site. Sem o site, o autenticador não está pronto.
 
 ---
 
@@ -109,7 +115,7 @@ Sem `tenant_id`.
 
 ### Pessoas (recurso)
 
-`people` segue as 5 rotas do Contrato (lista paginada, detalhe, POST, PUT, DELETE). Só `is_platform_admin`.
+`people` segue as 5 rotas do Contrato (lista paginada, detalhe, POST, PUT, DELETE). Só `is_platform_admin`. A lista aceita os filtros nomeados `cpf` e `email`: é assim que a tela do admin descobre se a pessoa está cadastrada.
 
 `PersonCreate`: `cpf`, `email`, `full_name`. Sem senha no body e sem CNPJ. CPF só dígitos, único. A senha inicial nasce aqui (convite por e-mail, token de definição de senha). `PersonOut` não leva hash.
 
@@ -199,12 +205,17 @@ Stack: Vite, React, TypeScript, Tailwind, shadcn/ui, Lucide (`lucide-react`), Ax
 * Loader fixo no topo da viewport. Não empurra o layout
 * Texto de usuário só como texto. Sem `dangerouslySetInnerHTML`
 
-Telas: login por e-mail, pessoas (CPF e e-mail), convite, esqueci a senha, verificar e-mail.
+Telas obrigatórias, nesta ordem de uso:
+
+1. **Login** por e-mail e senha. Só `is_platform_admin`. Quem não é admin da plataforma não entra. Sem sessão, o restante do site não abre.
+2. **Pessoas**, já logado. Lista paginada e busca por CPF ou e-mail, para responder se a pessoa está cadastrada. A linha mostra nome, CPF, e-mail e se está ativa. O detalhe mostra o cadastro. Senha e hash não aparecem.
+3. Convite, esqueci a senha e verificar e-mail.
 
 * Sem `TenantSwitcher`
 * Sem sidebar de academia, vendas ou qualquer outro sistema
 * Sem dado de negócio
 * Cookie deste origin. Sem JWT no `localStorage`
+* A consulta usa `GET /api/v1/people` (filtros nomeados `cpf` e `email`). O browser não chama `/internal/*`
 
 ---
 
@@ -233,6 +244,8 @@ Telas: login por e-mail, pessoas (CPF e e-mail), convite, esqueci a senha, verif
 * [ ] Rotas `/internal/*` só com `X-Api-Key`
 * [ ] `auth_version` sobe na troca de senha e na desativação
 * [ ] SMTP e templates só aqui
+* [ ] Site admin com login próprio (e-mail e senha, só `is_platform_admin`) antes de qualquer tela de pessoas
+* [ ] Tela de pessoas, logada, para ver se a pessoa está cadastrada (busca por CPF ou e-mail; sem senha na tela)
 * [ ] Site admin sem tenant e sem outro sistema na sidebar
 * [ ] Access 15 min, refresh 30 dias com hash, logout sem blacklist de access
 * [ ] `.env`, `.gitignore`, Alembic, testes com mock de e-mail, log em `_logs/`
@@ -242,8 +255,8 @@ Telas: login por e-mail, pessoas (CPF e e-mail), convite, esqueci a senha, verif
 ## 🤖 PROCESSO OBRIGATÓRIO
 
 1. Ler este arquivo, `promptmds-commits.md` e `promptmds-git.md` desta pasta
-2. Criar API e site admin
-3. Pessoas e sessão sem tenant. Admin global por seed
+2. Criar API e site admin. O site é o login deste autenticador, não um extra
+3. Sessão do admin (e-mail e senha) e tela de pessoas para consultar o cadastro. Sem tenant. Admin global por seed
 4. Rotas internal para os sistemas de negócio
 5. E-mail de conta
 6. Testes
