@@ -38,21 +38,29 @@ O site de administração é o login deste sistema: quem opera a base entra aqui
 
 ## 📁 ESTRUTURA
 
+A raiz do repositório tem três pastas. A API não fica solta na raiz. O site não fica em `web/`.
+
 ```
-app/
-├── api/routes/
-├── api/dependencies/
-├── core/
-│   ├── config.py
-│   └── security.py
-├── models/
-├── schemas/
-├── services/
-├── repositories/
-└── db/
+backend/
+├── app/
+│   ├── api/routes/
+│   ├── api/dependencies/
+│   ├── core/
+│   │   ├── config.py
+│   │   └── security.py
+│   ├── models/
+│   ├── schemas/
+│   ├── services/
+│   ├── repositories/
+│   └── db/
+├── main.py
+└── alembic/
+frontend/
+└── src/          ← Vite. Proxy `/api` para o FastAPI
+mobile/
 ```
 
-Site em `web/` (Vite), proxy `/api` para esta API.
+`mobile/` nasce vazia: este autenticador não tem aplicativo. `_logs/` fica na raiz, ao lado das três pastas.
 
 ---
 
@@ -227,7 +235,7 @@ Telas obrigatórias, nesta ordem de uso:
 * `switch-tenant`
 * Senha em outro sistema
 * Cookie deste autenticador no site da academia ou da loja
-* App mobile deste autenticador
+* App dentro de `mobile/` (a pasta existe e fica vazia)
 * Desktop
 * `PATCH`
 * PK `Integer` de 32 bits ou UUID
@@ -246,6 +254,7 @@ Telas obrigatórias, nesta ordem de uso:
 * [ ] SMTP e templates só aqui
 * [ ] Site admin com login próprio (e-mail e senha, só `is_platform_admin`) antes de qualquer tela de pessoas
 * [ ] Tela de pessoas, logada, para ver se a pessoa está cadastrada (busca por CPF ou e-mail; sem senha na tela)
+* [ ] Raiz com `backend/`, `frontend/` e `mobile/`. A `mobile/` fica vazia
 * [ ] Site admin sem tenant e sem outro sistema na sidebar
 * [ ] Access 15 min, refresh 30 dias com hash, logout sem blacklist de access
 * [ ] `.env`, `.gitignore`, Alembic, testes com mock de e-mail, log em `_logs/`

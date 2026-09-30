@@ -36,28 +36,30 @@ A IA DEVE:
 
 ## 📁 ESTRUTURA DE PASTAS
 
-```
-app/
-├── api/
-│   ├── routes/
-│   └── dependencies/
-│
-├── core/
-│   ├── config.py
-│   ├── security.py
-│   ├── fields.py
-│   └── resource_catalog.py
-│
-├── models/
-├── schemas/
-├── services/
-├── repositories/
-│
-└── db/
-    ├── session.py
-    └── base.py
+A API deste sistema fica em `backend/` na raiz do repositório. O site fica em `frontend/`. O app fica em `mobile/`. As três pastas nascem juntas. Não colocar `app/`, `main.py` nem Alembic soltos na raiz.
 
-main.py
+```
+backend/
+├── app/
+│   ├── api/
+│   │   ├── routes/
+│   │   └── dependencies/
+│   ├── core/
+│   │   ├── config.py
+│   │   ├── security.py
+│   │   ├── fields.py
+│   │   └── resource_catalog.py
+│   ├── models/
+│   ├── schemas/
+│   ├── services/
+│   ├── repositories/
+│   └── db/
+│       ├── session.py
+│       └── base.py
+├── main.py
+└── alembic/
+frontend/
+mobile/
 ```
 
 ---
@@ -763,6 +765,8 @@ tenant = self.tenant_repo.create(name=data.name, slug=slug, document=data.docume
 ```
 
 ### Estrutura
+
+Dentro de `backend/`:
 
 ```
 app/

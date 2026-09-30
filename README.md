@@ -2,6 +2,8 @@
 
 Duas pastas. Cada uma é o pacote de markdowns para gerar aquele sistema.
 
+O projeto gerado, autenticador ou sistema de negócio, nasce com três pastas na raiz: `backend/` (API), `frontend/` (site) e `mobile/` (app).
+
 ---
 
 # 1. Autenticação global
