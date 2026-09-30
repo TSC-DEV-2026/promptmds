@@ -38,21 +38,28 @@ O site de administração é o login deste sistema: quem opera a base entra aqui
 
 ## 📁 ESTRUTURA
 
+A raiz do repositório tem duas pastas. A API não fica solta na raiz. O site não fica em `web/`.
+
 ```
-app/
-├── api/routes/
-├── api/dependencies/
-├── core/
-│   ├── config.py
-│   └── security.py
-├── models/
-├── schemas/
-├── services/
-├── repositories/
-└── db/
+backend/
+├── app/
+│   ├── api/routes/
+│   ├── api/dependencies/
+│   ├── core/
+│   │   ├── config.py
+│   │   └── security.py
+│   ├── models/
+│   ├── schemas/
+│   ├── services/
+│   ├── repositories/
+│   └── db/
+├── main.py
+└── alembic/
+frontend/
+└── src/          ← Vite. Proxy `/api` para o FastAPI
 ```
 
-Site em `web/` (Vite), proxy `/api` para esta API.
+`_logs/` fica na raiz do repositório, ao lado dessas pastas.
 
 ---
 

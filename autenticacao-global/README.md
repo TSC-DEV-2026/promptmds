@@ -14,3 +14,5 @@ Dois usos, os dois obrigatórios:
 | `promptmds-git.md` | Antes de branch, pull request ou release |
 
 O sistema de negócio (academia, vendas, app) não sai desta pasta.
+
+O repositório gerado tem `backend/` e `frontend/` na raiz. Sem `mobile/`.

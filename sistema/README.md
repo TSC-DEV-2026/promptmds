@@ -11,3 +11,5 @@ Markdowns para gerar um sistema (academia, vendas ou o próximo). API, site e ap
 | `promptmds-git.md` | Antes de branch, pull request ou release |
 
 Pedido só de API: `promptmds-backend.md`. Pedido com site ou app: ler também o markdown daquela parte.
+
+O repositório gerado tem `backend/` e `frontend/` na raiz. O app, quando o pedido incluir, fica em `mobile/`.

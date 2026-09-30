@@ -50,8 +50,9 @@ main  ──►  branch feat/… ou fix/…  ──►  Pull Request  ──► 
 ## 📁 REPOSITÓRIO
 
 - Um repositório Git por **sistema**. O autenticador é um repositório. Cada negócio (academia, vendas) é outro repositório, com a API, o site e o app daquele negócio. Não misturar dois negócios no mesmo repo e não colocar o autenticador dentro do repo da academia
+- Na raiz desse repositório: `backend/` (API) e `frontend/` (site). O app, quando existir, fica em `mobile/`. O autenticador não tem `mobile/`
 - `Dockerfile` / compose de **produção** versionados no repo
-- No PC do dev: **não** subir a aplicação com Docker. Usar `.venv`, `npm run dev`, PostgreSQL instalado local
+- No PC do dev: **não** subir a aplicação com Docker. Backend: `.venv` dentro de `backend/`. Frontend: `npm run dev` dentro de `frontend/`. PostgreSQL instalado local
 - O mesmo código; o que muda é `.env` e o processo (uvicorn/Vite vs container)
 
 ---
@@ -130,8 +131,8 @@ Não taguear cada PR. Não inventar branch `release/`.
 
 **Desenvolvimento (máquina)**
 
-- Backend: `.venv` + Uvicorn
-- Frontend: Vite (`npm run dev`)
+- Backend: `.venv` + Uvicorn, dentro de `backend/`
+- Frontend: Vite (`npm run dev`), dentro de `frontend/`
 - Postgres local (serviço Windows / instalador), não o stack Docker da API
 - `.env` de dev (`COOKIE_SECURE=false`, origin localhost)
 

@@ -33,48 +33,51 @@ A IA DEVE:
 
 ## 📁 ESTRUTURA DE PASTAS
 
+O app fica em `mobile/` na raiz do repositório, ao lado de `backend/` e `frontend/`. A pasta `lib/app/` abaixo é o shell do Flutter. Não é a API e não é o site.
+
 ```
-lib/
-├── main.dart
-├── app/
-│   ├── app.dart               ← MaterialApp/CupertinoApp + ThemeData
-│   └── router.dart            ← configuração do go_router (auth guard aqui)
-│
-├── core/
-│   ├── constants/
-│   ├── errors/                ← ApiException, Failure, etc.
-│   ├── theme/                 ← ThemeData, cores, tipografia
-│   └── utils/
-│
-├── data/
-│   ├── network/
-│   │   └── dio_client.dart    ← baseURL + interceptors
-│   ├── models/
-│   └── repositories/
-│
-├── features/
-│   ├── auth/
-│   │   ├── data/
-│   │   │   └── auth_service.dart
-│   │   ├── providers/
-│   │   │   └── auth_provider.dart
-│   │   └── presentation/
-│   │       ├── screens/
-│   │       │   ├── login_screen.dart
-│   │       │   ├── forgot_password_screen.dart
-│   │       │   └── reset_password_screen.dart
-│   │       └── widgets/
-│   │
-│   └── app/                   ← rotas/telas privadas (área logada)
-│       ├── providers/
-│       └── presentation/
-│           └── screens/
-│               ├── home_screen.dart
-│               └── change_password_screen.dart
-│
-└── shared/
-    ├── widgets/                ← GlobalLoader e componentes globais
-    └── providers/              ← loaderProvider, etc.
+mobile/
+└── lib/
+    ├── main.dart
+    ├── app/
+    │   ├── app.dart               ← MaterialApp/CupertinoApp + ThemeData
+    │   └── router.dart            ← configuração do go_router (auth guard aqui)
+    │
+    ├── core/
+    │   ├── constants/
+    │   ├── errors/                ← ApiException, Failure, etc.
+    │   ├── theme/                 ← ThemeData, cores, tipografia
+    │   └── utils/
+    │
+    ├── data/
+    │   ├── network/
+    │   │   └── dio_client.dart    ← baseURL + interceptors
+    │   ├── models/
+    │   └── repositories/
+    │
+    ├── features/
+    │   ├── auth/
+    │   │   ├── data/
+    │   │   │   └── auth_service.dart
+    │   │   ├── providers/
+    │   │   │   └── auth_provider.dart
+    │   │   └── presentation/
+    │   │       ├── screens/
+    │   │       │   ├── login_screen.dart
+    │   │       │   ├── forgot_password_screen.dart
+    │   │       │   └── reset_password_screen.dart
+    │   │       └── widgets/
+    │   │
+    │   └── app/                   ← rotas/telas privadas (área logada)
+    │       ├── providers/
+    │       └── presentation/
+    │           └── screens/
+    │               ├── home_screen.dart
+    │               └── change_password_screen.dart
+    │
+    └── shared/
+        ├── widgets/                ← GlobalLoader e componentes globais
+        └── providers/              ← loaderProvider, etc.
 ```
 
 ---
