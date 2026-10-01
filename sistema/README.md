@@ -9,6 +9,7 @@ Markdowns para gerar um sistema (academia, vendas ou o próximo). API, site e ap
 | `promptmds-mobile.md` | App exclusivo. Login com CPF e senha, pela API deste sistema |
 | `promptmds-commits.md` | Antes de commit, tag ou bump |
 | `promptmds-git.md` | Antes de branch, pull request ou release |
+| `../promptmds-fluxo.md` | Passo a passo: alteração, verificação, teste, liberação |
 
 Pedido só de API: `promptmds-backend.md`. Pedido com site ou app: ler também o markdown daquela parte.
 
