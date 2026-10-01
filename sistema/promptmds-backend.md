@@ -819,7 +819,7 @@ A senha é verificada no autenticador. O cookie e o Bearer que o site e o app gu
 * **App deste sistema:** `Authorization: Bearer`. Sem cookie
 * `X-Client: web` ou `mobile`. Não existe `desktop`
 * Origin de frontend conhecido: modo cookie, mesmo que o header diga `mobile`
-* Access stateless, 15 min. Refresh opaco, 30 dias, hash nesta base, rotação, logout revoga
+* Access e refresh são JWT (`python-jose`, HS256), 15 min e 30 dias. Refresh opaco é proibido. O banco guarda só o SHA-256 do refresh, para revogar e rotacionar. Logout revoga esse hash
 * Sem blacklist de access. Depois do logout o access já emitido vale até o `exp`
 * Dependency aceita Bearer ou cookie `access_token`, nesta ordem
 
@@ -829,8 +829,8 @@ A senha é verificada no autenticador. O cookie e o Bearer que o site e o app gu
 2. `authenticator_client` chama `POST /internal/auth/verify`
 3. 401 é senha errada. 403 é pessoa inativa, ou senha certa sem membership neste sistema. E-mail não verificado não recusa
 4. Esta API busca os memberships do `person_id`
-5. Emite o access com `sub` = `person_id`, `tenant_id` (se já houver um) e `auth_version`
-6. Grava o refresh **aqui**, com o `auth_version` recebido
+5. Emite o access JWT com `sub` = `person_id`, `tenant_id` (se já houver um), `auth_version` e `typ` = `access`
+6. Emite o refresh JWT (`typ` = `refresh`, `jti` único) e grava só o hash **aqui**, com o `auth_version` recebido
 
 Web: `Set-Cookie` e JSON sem JWT. App: JSON `{ access_token, refresh_token }`.
 
@@ -843,11 +843,30 @@ Web: `Set-Cookie` e JSON sem JWT. App: JSON `{ access_token, refresh_token }`.
 
 ### Payload
 
+Access e refresh são JWT. `sub` é número. No decode com `python-jose`, desligar `verify_sub`. O `typ` separa os dois. Sem `tenant_id` até o `switch-tenant`, quando ainda não houver empresa ativa.
+
+Access:
+
 ```json
 {
   "sub": 10,
   "tenant_id": 1,
   "auth_version": 3,
+  "typ": "access",
+  "exp": 1234567890,
+  "iat": 1234567890
+}
+```
+
+Refresh:
+
+```json
+{
+  "sub": 10,
+  "tenant_id": 1,
+  "auth_version": 3,
+  "typ": "refresh",
+  "jti": "identificador único",
   "exp": 1234567890,
   "iat": 1234567890
 }
@@ -879,6 +898,7 @@ Web: `Set-Cookie` e JSON sem JWT. App: JSON `{ access_token, refresh_token }`.
 * Devolver access/refresh no JSON do browser
 * Cookie de auth no app
 * JWT no `localStorage`
+* Refresh opaco. Access e refresh são JWT
 
 ```env
 JWT_SECRET_KEY=
@@ -1221,7 +1241,7 @@ No JSON o id sai como número. Cliente (TypeScript `number`, Dart `int`) tipa co
 * [ ] GET lista com filtros nomeados (allowlist + bind; sem filtro no GET id)
 * [ ] Uso de `.env`
 * [ ] `.gitignore` criado
-* [ ] Sessão desta API (access 15 min + refresh 30 dias, hash local, logout revoga o refresh daqui)
+* [ ] Sessão desta API (access e refresh são JWT; access 15 min + refresh 30 dias, hash local, logout revoga o refresh daqui)
 * [ ] Login confere CPF e senha no autenticador e só então emite o JWT com `person_id` e `tenant_id`
 * [ ] E-mail não verificado não recusa o login
 * [ ] Web: cookies HttpOnly + CSRF. App: Bearer sem cookie

@@ -174,7 +174,7 @@ getResource(name: string): Promise<ResourceOut>
 
 - Access em cookie HttpOnly; refresh em cookie HttpOnly; CSRF em cookie **não** HttpOnly + header `X-CSRF-Token`
 - Header `X-Client: web` em todas as chamadas (ver interceptors)
-- Access token: **15 minutos**. Refresh token: **30 dias**. Ambos obrigatórios (a API define; o JS não lê os JWT)
+- Access token: **15 minutos**. Refresh token: **30 dias**. Os dois são JWT emitidos pela API. O JS não lê nenhum dos dois
 - O formulário de login chama a API **deste** sistema com CPF e senha. O browser não chama o autenticador direto e não recebe o cookie dele
 - Login **não** grava token no `localStorage` nem no store — só usuário/tenant. Cookies vêm no `Set-Cookie` desta API
 - Logout deve chamar `POST /auth/logout` **antes** de limpar o store. A tela trata a sessão como encerrada na hora. O access já emitido vale até o `exp` (no máximo 15 min)
