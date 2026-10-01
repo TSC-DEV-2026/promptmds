@@ -29,7 +29,7 @@ Cada sistema de negócio é outro repositório e outro site. O app de cada siste
 
 * **API:** FastAPI + SQLAlchemy + PostgreSQL + Pydantic
 * **Site de administração:** React + Vite + TypeScript, no mesmo origin da API (stack na seção Site de administração)
-* **JWT:** `python-jose`
+* **JWT:** `python-jose`. Access e refresh são JWT. Refresh opaco é proibido
 * **Senha:** `passlib` (bcrypt). Nunca texto plano
 
 O site de administração é o login deste sistema: quem opera a base entra aqui e consulta pessoas. Academia e vendas não são telas deste site. Sem o site, o autenticador não está pronto.
@@ -98,7 +98,9 @@ O browser do site de administração fala só com esta API, no mesmo origin.
 | `GET /auth/verify-email` | token do e-mail |
 | `POST /auth/resend-verification` | reenvio |
 
-`X-Client: web`. Mutations com `X-CSRF-Token`. Access 15 min. Refresh 30 dias, opaco, hash no banco, rotação. Logout não usa blacklist de access: o access já emitido vale até o `exp`.
+`X-Client: web`. Mutations com `X-CSRF-Token`. Access 15 min. Refresh 30 dias, JWT, hash no banco, rotação. Logout não usa blacklist de access: o access já emitido vale até o `exp`.
+
+Access e refresh são JWT (`python-jose`, HS256). Os dois levam `sub` numérico. No decode, desligar `verify_sub`. Com o padrão da biblioteca, `sub` inteiro vira 401 logo depois do login. O `typ` separa os dois: access não serve de refresh, e refresh não serve de access. O banco guarda só o SHA-256 do refresh, para revogar e rotacionar. O valor do cookie é o JWT.
 
 Payload do access deste site:
 
@@ -106,12 +108,26 @@ Payload do access deste site:
 {
   "sub": 1,
   "auth_version": 3,
+  "typ": "access",
   "exp": 1234567890,
   "iat": 1234567890
 }
 ```
 
-Sem `tenant_id`.
+Payload do refresh deste site:
+
+```json
+{
+  "sub": 1,
+  "auth_version": 3,
+  "typ": "refresh",
+  "jti": "identificador único",
+  "exp": 1234567890,
+  "iat": 1234567890
+}
+```
+
+Sem `tenant_id`. Token de e-mail (convite, redefinição, verificação) continua opaco. Não é sessão.
 
 ### Pessoas (recurso)
 
@@ -146,6 +162,7 @@ Estas rotas não emitem cookie de negócio e não escolhem tenant.
 * E-mail não verificado não impede o `verify`. O e-mail segue para convite, verificação e troca de senha
 * Pessoa inativa: `verify` responde 403
 * CPF normalizado para só dígitos antes de gravar e antes de buscar
+* Access e refresh são JWT. Refresh opaco é proibido
 * Nunca logar senha, hash, refresh ou `AUTHENTICATOR_API_KEY`
 * Rate limit em login, forgot, reset e refresh (`slowapi`, sem Redis obrigatório)
 * `/docs` desligado em produção
@@ -231,6 +248,7 @@ Telas obrigatórias, nesta ordem de uso:
 * Desktop
 * `PATCH`
 * PK `Integer` de 32 bits ou UUID
+* Refresh opaco. Access e refresh são JWT
 
 ---
 
@@ -247,7 +265,7 @@ Telas obrigatórias, nesta ordem de uso:
 * [ ] Site admin com login próprio (e-mail e senha, só `is_platform_admin`) antes de qualquer tela de pessoas
 * [ ] Tela de pessoas, logada, para ver se a pessoa está cadastrada (busca por CPF ou e-mail; sem senha na tela)
 * [ ] Site admin sem tenant e sem outro sistema na sidebar
-* [ ] Access 15 min, refresh 30 dias com hash, logout sem blacklist de access
+* [ ] Access e refresh são JWT. Access 15 min, refresh 30 dias com hash, logout sem blacklist de access
 * [ ] `.env`, `.gitignore`, Alembic, testes com mock de e-mail, log em `_logs/`
 
 ---

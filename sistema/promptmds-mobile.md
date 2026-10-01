@@ -210,7 +210,7 @@ return response.data['data'];
 ### Padrão
 
 - Autenticação via JWT obrigatória — **só Bearer**, nunca cookie
-- Access token: **15 minutos**. Refresh token: **30 dias**. Ambos obrigatórios
+- Access token: **15 minutos**. Refresh token: **30 dias**. Os dois são JWT. Ambos obrigatórios
 - Login lê `access_token` e `refresh_token` do JSON (a API **não** manda `Set-Cookie` neste cliente)
 - Token enviado via header `Authorization: Bearer <token>`
 - Access e refresh armazenados com `flutter_secure_storage` (Keychain / Keystore)
