@@ -151,6 +151,7 @@ Header `X-Api-Key` igual a `AUTHENTICATOR_API_KEY`. Sem cookie e sem JWT de usu�
 |---|---|
 | `POST /internal/auth/verify` | CPF + senha. Devolve `person_id`, `cpf`, `email`, `full_name`, `email_verified`, `is_active`, `auth_version`. Senha errada: 401. E-mail não verificado não recusa. Pessoa inativa: 403 |
 | `POST /internal/people` | achar por CPF ou criar. Corpo: `cpf`, `email`, `full_name`. `password` opcional. Sem senha: dispara o convite para a pessoa definir a senha. Com senha: grava o hash e não dispara esse convite. CPF já existente: devolve o mesmo `person_id`, não troca a senha e não altera o e-mail já gravado. Resposta: `person_id` e `created` |
+| `POST /internal/people/lookup` | nomes de uma página de vínculos. Corpo: `person_ids`, no máximo 100. Identificador repetido entra uma vez. Lista vazia devolve lista vazia, sem consultar o banco. Acima de 100: 400. A resposta traz, para cada pessoa encontrada, `person_id` e `full_name`. Quem não existe fica de fora |
 | `GET /internal/people/{id}` | estado atual (`is_active`, `email_verified`, `auth_version`) |
 | `POST /internal/auth/forgot-password` | o sistema de negócio repassa o e-mail |
 | `POST /internal/auth/reset-password` | o sistema de negócio repassa token + senha nova |
