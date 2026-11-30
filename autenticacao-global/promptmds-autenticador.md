@@ -106,7 +106,7 @@ O browser do site de administração fala só com esta API, no mesmo origin.
 | `GET /auth/verify-email` | token do e-mail |
 | `POST /auth/resend-verification` | reenvio |
 
-`X-Client: web`. Mutations com `X-CSRF-Token`. Access 15 min. Refresh 30 dias, JWT, hash no banco, rotação. Logout não usa blacklist de access: o access já emitido vale até o `exp`.
+`X-Client: web`. Mutations com `X-CSRF-Token`. Access 15 min. Refresh 30 dias, JWT, hash no banco, rotação. Cada request compara o `auth_version` do access com o da pessoa. Refresh já revogado, reapresentado depois de 15 segundos, revoga a família.
 
 Access e refresh são JWT (`python-jose`, HS256). Os dois levam `sub` numérico. No decode, desligar `verify_sub`. Com o padrão da biblioteca, `sub` inteiro vira 401 logo depois do login. O `typ` separa os dois: access não serve de refresh, e refresh não serve de access. O banco guarda só o SHA-256 do refresh, para revogar e rotacionar. O valor do cookie é o JWT.
 
@@ -166,7 +166,7 @@ Estas rotas não emitem cookie de negócio e não escolhem tenant.
 * O admin global entra neste site com e-mail e senha. Os sistemas de negócio conferem CPF e senha
 * Ariel na academia e na loja é o mesmo `person_id`
 * Troca de senha, desativação e logout do admin sobem `auth_version` e revogam os refresh **deste** autenticador
-* O sistema de negócio, no refresh dele, lê `auth_version`. Se mudou, encerra a sessão daquele sistema
+* O sistema de negócio compara `auth_version` em cada request (cache de cerca de 60 segundos) e no refresh. Se mudou, encerra a sessão daquele sistema
 * E-mail não verificado não impede o `verify`. O e-mail segue para convite, verificação e troca de senha
 * Pessoa inativa: `verify` responde 403
 * CPF normalizado para só dígitos antes de gravar e antes de buscar
@@ -178,11 +178,13 @@ Estas rotas não emitem cookie de negócio e não escolhem tenant.
 
 ### Cookies (somente o site de administração)
 
-| Cookie | HttpOnly | Secure (prod) | SameSite | Path |
-|---|---|---|---|---|
-| `access_token` | sim | sim | Lax | `/` |
-| `refresh_token` | sim | sim | Lax | `/api/v1/auth` |
-| `csrf_token` | não | sim | Lax | `/` |
+O nome não descreve o papel. Em HTTPS: `__Host-` no access e no CSRF, `__Secure-` no refresh (o path do refresh não é `/`). Em HTTP local, sem prefixo. O JSON do app, quando existir, continua `access_token` e `refresh_token`.
+
+| Papel | HTTP | HTTPS | HttpOnly | SameSite | Path | max-age |
+|---|---|---|---|---|---|---|
+| access | `n7k` | `__Host-n7k` | sim | Lax | `/` | minutos do access |
+| refresh | `p3m` | `__Secure-p3m` | sim | Strict | `/api/v1/auth` | dias do refresh |
+| CSRF | `q9c` | `__Host-q9c` | não | Lax | `/` | dias do refresh |
 
 ---
 
@@ -274,7 +276,7 @@ Telas obrigatórias, nesta ordem de uso:
 * [ ] Tela de pessoas, logada, para ver se a pessoa está cadastrada (busca por CPF ou e-mail; sem senha na tela)
 * [ ] Raiz com `backend/`, `frontend/` e `mobile/`. A `mobile/` fica vazia
 * [ ] Site admin sem tenant e sem outro sistema na sidebar
-* [ ] Access e refresh são JWT. Access 15 min, refresh 30 dias com hash, logout sem blacklist de access
+* [ ] Access e refresh são JWT. Access 15 min, refresh 30 dias com hash. Cada request compara `auth_version`. Cookies `n7k`, `p3m` e `q9c`
 * [ ] `.env`, `.gitignore`, Alembic, testes com mock de e-mail, log em `_logs/`
 
 ---

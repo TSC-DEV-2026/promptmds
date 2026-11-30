@@ -132,7 +132,7 @@ getResource(name: string): Promise<ResourceOut>
 - Instância Axios com `withCredentials: true`
 - Header `X-Client: web` em toda request
 - **Não** enviar `Authorization: Bearer` (access/refresh estão no cookie HttpOnly)
-- Em `POST` / `PUT` / `DELETE`: header `X-CSRF-Token` igual ao cookie `csrf_token` (lível por JS)
+- Em `POST` / `PUT` / `DELETE`: header `X-CSRF-Token` igual ao cookie `q9c` em HTTP, ou `__Host-q9c` em HTTPS (lível por JS)
 
 ### Interceptor de response
 
@@ -177,7 +177,7 @@ getResource(name: string): Promise<ResourceOut>
 - Access token: **15 minutos**. Refresh token: **30 dias**. Os dois são JWT emitidos pela API. O JS não lê nenhum dos dois
 - O formulário de login chama a API **deste** sistema com CPF e senha. O browser não chama o autenticador direto e não recebe o cookie dele
 - Login **não** grava token no `localStorage` nem no store — só usuário/tenant. Cookies vêm no `Set-Cookie` desta API
-- Logout deve chamar `POST /auth/logout` **antes** de limpar o store. A tela trata a sessão como encerrada na hora. O access já emitido vale até o `exp` (no máximo 15 min)
+- Logout deve chamar `POST /auth/logout` **antes** de limpar o store. A tela trata a sessão como encerrada na hora. O access antigo deixa de ser aceito na request seguinte
 - Nunca armazenar senha, JWT de sessão ou refresh no frontend
 - E-mail não verificado não bloqueia a área logada. Esqueci a senha e troca de senha continuam por e-mail
 - Tenant é a empresa (CNPJ) **deste** sistema. `switch-tenant` renova o cookie e o store. Dado do tenant anterior sai da tela
@@ -491,7 +491,7 @@ O React escapa texto por padrão. Não quebrar isso.
 
 Obrigatório neste playbook (auth por cookie).
 
-- Ler `csrf_token` do cookie (não HttpOnly) e enviar `X-CSRF-Token` nas mutations
+- Ler `q9c` (HTTP) ou `__Host-q9c` (HTTPS) do cookie (não HttpOnly) e enviar `X-CSRF-Token` nas mutations
 - Não guardar access/refresh no JS — CSRF + HttpOnly só funcionam juntos se o JWT não estiver no `localStorage`
 
 ---
