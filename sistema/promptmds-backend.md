@@ -815,13 +815,13 @@ A senha é verificada no autenticador. O cookie e o Bearer que o site e o app gu
 
 ### Transporte
 
-* **Web:** cookie `HttpOnly` + `Secure` em produção + `SameSite=Lax`. O JS não lê access/refresh
-* **App deste sistema:** `Authorization: Bearer`. Sem cookie
+* **Web:** cookie `HttpOnly` + `Secure` em produção. O JS não lê access/refresh. Access `SameSite=Lax`. Refresh `SameSite=Strict`
+* **App deste sistema:** `Authorization: Bearer`. Sem cookie. O JSON continua com os campos `access_token` e `refresh_token`
 * `X-Client: web` ou `mobile`. Não existe `desktop`
 * Origin de frontend conhecido: modo cookie, mesmo que o header diga `mobile`
 * Access e refresh são JWT (`python-jose`, HS256), 15 min e 30 dias. Refresh opaco é proibido. O banco guarda só o SHA-256 do refresh, para revogar e rotacionar. Logout revoga esse hash
-* Sem blacklist de access. Depois do logout o access já emitido vale até o `exp`
-* Dependency aceita Bearer ou cookie `access_token`, nesta ordem
+* Cada request autenticada compara o `auth_version` do access com o da pessoa. Sem refresh vivo nesta API, o access também é recusado. Não há lista de JTIs de access
+* Dependency aceita Bearer ou cookie de access, nesta ordem
 
 ### Login
 
@@ -837,7 +837,8 @@ Web: `Set-Cookie` e JSON sem JWT. App: JSON `{ access_token, refresh_token }`.
 ### Refresh e logout
 
 * `POST /auth/refresh` lê `GET /internal/people/{id}`. Se `auth_version` mudou, ou a pessoa está inativa, revoga a sessão local e responde 401
-* `POST /auth/logout` revoga o refresh local e, no web, apaga os cookies
+* Refresh já revogado, apresentado de novo depois de 15 segundos, revoga os demais refresh da pessoa. Dentro desses 15 segundos a resposta é 401 e a sessão nova fica (duas abas)
+* `POST /auth/logout` revoga o refresh local e, no web, apaga os cookies. A request seguinte com o access antigo responde 401
 * Esqueci a senha, reset e change-password são repassados ao autenticador. Esta API não hasheia senha
 * Link de e-mail e SMTP ficam no autenticador. O corpo do repasse leva a URL deste site, se ela estiver allowlisted lá
 
@@ -876,11 +877,15 @@ Refresh:
 
 ### Cookies (web)
 
-| Cookie | HttpOnly | Secure (prod) | SameSite | Path |
-|---|---|---|---|---|
-| `access_token` | sim | sim | Lax | `/` |
-| `refresh_token` | sim | sim | Lax | `/api/v1/auth` |
-| `csrf_token` | não | sim | Lax | `/` |
+O nome não descreve o papel. Com `COOKIE_SECURE=true` o access e o CSRF usam prefixo `__Host-` (`Path=/`, sem `Domain`, `Secure`). O refresh usa `__Secure-` porque o path é `/api/v1/auth` e `__Host-` exige path `/`. Em HTTP local os nomes ficam sem prefixo. Login, refresh e logout também apagam os nomes antigos `access_token`, `refresh_token` e `csrf_token`.
+
+| Papel | HTTP | HTTPS | HttpOnly | SameSite | Path | max-age |
+|---|---|---|---|---|---|---|
+| access | `n7k` | `__Host-n7k` | sim | Lax | `/` | minutos do access |
+| refresh | `p3m` | `__Secure-p3m` | sim | Strict | `/api/v1/auth` | dias do refresh |
+| CSRF | `q9c` | `__Host-q9c` | não | Lax | `/` | dias do refresh |
+
+O valor do CSRF é `secrets.token_urlsafe(48)`. A comparação com `X-CSRF-Token` usa `compare_digest`. O refresh no banco continua só o SHA-256.
 
 ### Tecnologias
 
@@ -945,7 +950,7 @@ Não cobre todos os ataques. Cobre o mínimo para a API não cair no primeiro sc
 
 Obrigatório **só no modo cookie (web)**. Cookie de auth o browser anexa sozinho → site terceiro poderia POSTAR no lugar do usuário.
 
-* Double-submit: cookie `csrf_token` (lível por JS) + header `X-CSRF-Token` com o mesmo valor
+* Double-submit: cookie `q9c` (ou `__Host-q9c` em HTTPS), lível por JS, + header `X-CSRF-Token` com o mesmo valor
 * Exigir o header em `POST`, `PUT`, `DELETE` quando a auth veio de cookie
 * Não exigir CSRF em `GET` (nem no `OPTIONS`/`HEAD` do framework)
 * **Não** exigir CSRF quando a request tem `Authorization: Bearer` (app)
@@ -959,6 +964,7 @@ Via middleware da API ou reverse proxy. Obrigatórios:
 * `X-Frame-Options: DENY`
 * `Referrer-Policy: strict-origin-when-cross-origin`
 * `Strict-Transport-Security` só quando o site já responde em HTTPS
+* `Content-Security-Policy` no HTML do site (nginx): `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:` e, se houver arquivo no R2, `https://*.r2.cloudflarestorage.com` em `img-src` e `connect-src`. `object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`
 
 ### Força bruta (auth)
 

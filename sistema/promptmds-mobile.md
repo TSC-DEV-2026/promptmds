@@ -158,7 +158,7 @@ return response.data['data'];
 ### Interceptor de response
 
 - Tratar erros globais
-- Detectar `401` (exceto register, login e refresh): tentar o refresh **uma vez** e repetir a chamada
+- Detectar `401` (exceto register, login e refresh): tentar o refresh **uma vez** e repetir a chamada. Vários 401 ao mesmo tempo compartilham esse único refresh
 - Se o refresh falhar, limpar tokens e redirecionar para login
 
 ---
@@ -234,7 +234,7 @@ lib/features/auth/
 ### Regras
 
 - Ao fazer login, salvar access e refresh no `flutter_secure_storage` e no `authProvider`
-- Ao fazer logout, chamar a API de logout (revoga o refresh) e só então limpar o storage e resetar o provider. A tela trata a sessão como encerrada na hora. O access já emitido continua aceito pela API até o `exp` (no máximo 15 min); não existe blacklist de access
+- Ao fazer logout, chamar a API de logout (revoga o refresh) e só então limpar o storage e resetar o provider. A tela trata a sessão como encerrada na hora. O access antigo deixa de ser aceito: a API compara `auth_version` e exige um refresh vivo
 - Nunca armazenar senha
 
 ---
