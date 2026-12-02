@@ -494,6 +494,8 @@ Obrigatório neste playbook (auth por cookie).
 
 - Ler `q9c` / `__Host-q9c` ou `X-CSRF-Token-New` e enviar `X-CSRF-Token` nas mutations
 - Não guardar access/refresh no JS — CSRF + HttpOnly só funcionam juntos se o JWT não estiver no `localStorage`
+- Links para URL vinda da API: só `http(s)` ou path relativo; `target=_blank` com `rel="noopener noreferrer"`
+- CSP do nginx: `script-src 'self'`; `style-src` sem `'unsafe-inline'` quando o site não usar `style={{}}` (Auther). No Sistemaponto o `style={{}}` ainda exige `'unsafe-inline'` de estilo; `frame-src`/`worker-src` `'none'`
 
 ---
 
