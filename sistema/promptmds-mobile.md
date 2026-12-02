@@ -219,7 +219,8 @@ return response.data['data'];
 - Token enviado via header `Authorization: Bearer <token>`
 - Access e refresh armazenados com `flutter_secure_storage` (Keychain / Keystore)
 - Nunca armazenar dados sensíveis em `SharedPreferences`
-- Header `X-Client: mobile` em todas as chamadas
+- Header `X-Client: mobile` em todas as chamadas do app do **funcionário** (sessão de pessoa + DPoP)
+- O app do **aparelho compartilhado** (`mobile2`) usa `X-Client: device` + `X-Device-Id` / `X-Device-Keys`. Não usa login de pessoa nem DPoP
 - CSRF **não** se aplica (não há cookie de sessão para o browser anexar)
 
 ### Estrutura
