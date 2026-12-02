@@ -125,7 +125,7 @@ Não criar `GET` de coleção sem paginação. Não colocar `cpf` (nem outro fil
 
 ### O que **não** é recurso (não forçar as 5 rotas)
 
-* Sessão e conta: register, login, refresh, logout, forgot/reset, change-password, switch-tenant (register e login repassam senha ao autenticador; switch-tenant é só desta API)
+* Sessão e conta: register, login, refresh, logout, logout-all, sessions, forgot/reset, change-password, switch-tenant (register e login repassam senha ao autenticador; switch-tenant é só desta API)
 * Catálogo de recursos (`GET /meta/resources`) — só leitura; sem POST/PUT/DELETE
 * Download de arquivo
 * Health / webhooks, se existirem
@@ -626,7 +626,8 @@ Na rota: montar o dict pelo catalog, validar com `ResourceOut`, **depois** `appl
 ### Exemplos de dados sensíveis
 
 * `DATABASE_URL`
-* `JWT_SECRET_KEY` (sessão **deste** sistema)
+* `JWT_SECRET_KEY` (só para validar HS256 legado na janela)
+* `JWT_PRIVATE_KEY` / `JWT_PUBLIC_KEY` (Ed25519 PEM; emissão EdDSA)
 * `AUTHENTICATOR_API_KEY`
 * `R2_*` (Cloudflare R2: account, access key, secret, bucket)
 
@@ -640,7 +641,11 @@ Na rota: montar o dict pelo catalog, validar com `ResourceOut`, **depois** `appl
 ```env
 DATABASE_URL=your_database_url
 JWT_SECRET_KEY=your_secret_key
-JWT_ALGORITHM=HS256
+JWT_PRIVATE_KEY=
+JWT_PUBLIC_KEY=
+JWT_KID=v1
+JWT_ACCEPT_HS256=true
+JWT_ALGORITHM=EdDSA
 ACCESS_TOKEN_EXPIRE_MINUTES=15
 REFRESH_TOKEN_EXPIRE_DAYS=30
 CORS_ORIGINS=http://localhost:5173
@@ -816,35 +821,36 @@ A senha é verificada no autenticador. O cookie e o Bearer que o site e o app gu
 ### Transporte
 
 * **Web:** cookie `HttpOnly` + `Secure` em produção. O JS não lê access/refresh. Access `SameSite=Lax`. Refresh `SameSite=Strict`
-* **App deste sistema:** `Authorization: Bearer`. Sem cookie. O JSON continua com os campos `access_token` e `refresh_token`
+* **App deste sistema:** `Authorization: Bearer` + header `DPoP` no login e no refresh. Sem cookie. O JSON continua com `access_token` e `refresh_token`
 * `X-Client: web` ou `mobile`. Não existe `desktop`
 * Origin de frontend conhecido: modo cookie, mesmo que o header diga `mobile`
-* Access e refresh são JWT (`python-jose`, HS256), 15 min e 30 dias. Refresh opaco é proibido. O banco guarda só o SHA-256 do refresh, para revogar e rotacionar. Logout revoga esse hash
-* Cada request autenticada compara o `auth_version` do access com o da pessoa. Sem refresh vivo nesta API, o access também é recusado. Não há lista de JTIs de access
-* Dependency aceita Bearer ou cookie de access, nesta ordem
+* Access e refresh são JWT (`PyJWT`, EdDSA + janela HS256), 15 min e 30 dias. Refresh opaco é proibido. Tabela `sessions` (`sid`, `dpop_jkt` no mobile). Refresh hash amarrado a `session_id`. **Logout** revoga só o `sid`; **logout-all** e change-password revogam tudo local
+* Cada request autentica com `auth_version` + `sid` ativo + refresh vivo daquela sessão. Access mobile pode levar `cnf.jkt`
+* Dependency aceita Bearer ou cookie de access, nesta ordem. Login/refresh/logout/logout-all: `Cache-Control: no-store`
+* Logs estruturados (`event=auth_version_bump|refresh_reuse|csrf_rejected|sid_revoked|dpop_rejected`); pico → `CRITICAL event=auth_abuse_alert`
 
 ### Login
 
-1. O site ou o app chama `POST /api/v1/auth/login` **desta** API (CPF + senha)
+1. O site ou o app chama `POST /api/v1/auth/login` **desta** API (CPF + senha). Mobile envia `DPoP`
 2. `authenticator_client` chama `POST /internal/auth/verify`
 3. 401 é senha errada. 403 é pessoa inativa, ou senha certa sem membership neste sistema. E-mail não verificado não recusa
 4. Esta API busca os memberships do `person_id`
-5. Emite o access JWT com `sub` = `person_id`, `tenant_id` (se já houver um), `auth_version` e `typ` = `access`
-6. Emite o refresh JWT (`typ` = `refresh`, `jti` único) e grava só o hash **aqui**, com o `auth_version` recebido
+5. Cria `sessions` e emite access JWT com `sub`, `tenant_id` (se houver), `auth_version`, `sid`, `typ=access` (e `cnf.jkt` se DPoP)
+6. Emite refresh JWT (`typ=refresh`, `jti`, `sid`) e grava o hash com `session_id`
 
 Web: `Set-Cookie` e JSON sem JWT. App: JSON `{ access_token, refresh_token }`.
 
 ### Refresh e logout
 
-* `POST /auth/refresh` lê `GET /internal/people/{id}`. Se `auth_version` mudou, ou a pessoa está inativa, revoga a sessão local e responde 401
-* Refresh já revogado, apresentado de novo depois de 15 segundos, revoga os demais refresh da pessoa. Dentro desses 15 segundos a resposta é 401 e a sessão nova fica (duas abas)
-* `POST /auth/logout` revoga o refresh local e, no web, apaga os cookies. A request seguinte com o access antigo responde 401
-* Esqueci a senha, reset e change-password são repassados ao autenticador. Esta API não hasheia senha
-* Link de e-mail e SMTP ficam no autenticador. O corpo do repasse leva a URL deste site, se ela estiver allowlisted lá
+* `POST /auth/refresh` confere `sid` / `dpop_jkt` (mobile) e `GET /internal/people/{id}`. Se `auth_version` mudou ou a pessoa está inativa, revoga e responde 401
+* Refresh já revogado, apresentado de novo depois de 15 segundos, revoga a família. Dentro da folga a resposta é 401 e a sessão nova fica
+* `POST /auth/logout` revoga só o `sid` corrente. `POST /auth/logout-all` revoga todas as sessões locais
+* Esqueci a senha, reset e change-password são repassados ao autenticador. Change-password também mata sessões locais
+* Link de e-mail e SMTP ficam no autenticador
 
 ### Payload
 
-Access e refresh são JWT. `sub` é número. No decode com `python-jose`, desligar `verify_sub`. O `typ` separa os dois. Sem `tenant_id` até o `switch-tenant`, quando ainda não houver empresa ativa.
+Access e refresh são JWT EdDSA. `sub` é número. No decode, desligar `verify_sub`. O `typ` separa os dois. Sem `tenant_id` até o `switch-tenant`, quando ainda não houver empresa ativa.
 
 Access:
 
@@ -853,6 +859,7 @@ Access:
   "sub": 10,
   "tenant_id": 1,
   "auth_version": 3,
+  "sid": "…",
   "typ": "access",
   "exp": 1234567890,
   "iat": 1234567890
@@ -866,6 +873,7 @@ Refresh:
   "sub": 10,
   "tenant_id": 1,
   "auth_version": 3,
+  "sid": "…",
   "typ": "refresh",
   "jti": "identificador único",
   "exp": 1234567890,
@@ -877,7 +885,7 @@ Refresh:
 
 ### Cookies (web)
 
-O nome não descreve o papel. Com `COOKIE_SECURE=true` o access e o CSRF usam prefixo `__Host-` (`Path=/`, sem `Domain`, `Secure`). O refresh usa `__Secure-` porque o path é `/api/v1/auth` e `__Host-` exige path `/`. Em HTTP local os nomes ficam sem prefixo. Login, refresh e logout também apagam os nomes antigos `access_token`, `refresh_token` e `csrf_token`.
+O nome não descreve o papel. Com `COOKIE_SECURE=true` o access e o CSRF usam prefixo `__Host-` (`Path=/`, sem `Domain`, `Secure`). O refresh usa `__Secure-` porque o path é `/api/v1/auth` e `__Host-` exige path `/`. Em HTTP local os nomes ficam sem prefixo. Login, refresh e logout também apagam os nomes antigos `access_token`, `refresh_token` e `csrf_token`. CSRF rotaciona após mutation autenticada com sucesso (`X-CSRF-Token-New`).
 
 | Papel | HTTP | HTTPS | HttpOnly | SameSite | Path | max-age |
 |---|---|---|---|---|---|---|
@@ -889,14 +897,14 @@ O valor do CSRF é `secrets.token_urlsafe(48)`. A comparação com `X-CSRF-Token
 
 ### Tecnologias
 
-* `python-jose` no JWT desta API
+* `PyJWT[crypto]` no JWT desta API (EdDSA; HS256 só na janela)
 * Sem `passlib` neste projeto. Bcrypt é do autenticador
 
 ### Proibições
 
 * Coluna `password`, `password_hash` ou CPF de login neste banco
 * `POST /auth/register` gravando senha, pedindo CNPJ ou inventando prazo de teste
-* JWT sem `tenant_id` nas rotas de negócio (antes da escolha da empresa o cliente só pode chamar register, login, refresh, logout e switch-tenant)
+* JWT sem `tenant_id` nas rotas de negócio (antes da escolha da empresa o cliente só pode chamar register, login, refresh, logout, logout-all e switch-tenant)
 * Chamar o autenticador fora de `authenticator_client.py`
 * Logar senha ou `AUTHENTICATOR_API_KEY`
 * `X-Client: desktop`
@@ -907,7 +915,11 @@ O valor do CSRF é `secrets.token_urlsafe(48)`. A comparação com `X-CSRF-Token
 
 ```env
 JWT_SECRET_KEY=
-JWT_ALGORITHM=HS256
+JWT_PRIVATE_KEY=
+JWT_PUBLIC_KEY=
+JWT_KID=v1
+JWT_ACCEPT_HS256=true
+JWT_ALGORITHM=EdDSA
 ACCESS_TOKEN_EXPIRE_MINUTES=15
 REFRESH_TOKEN_EXPIRE_DAYS=30
 CORS_ORIGINS=http://localhost:5173
@@ -952,6 +964,7 @@ Obrigatório **só no modo cookie (web)**. Cookie de auth o browser anexa sozinh
 
 * Double-submit: cookie `q9c` (ou `__Host-q9c` em HTTPS), lível por JS, + header `X-CSRF-Token` com o mesmo valor
 * Exigir o header em `POST`, `PUT`, `DELETE` quando a auth veio de cookie
+* Após mutation autenticada com sucesso: novo `q9c` + header `X-CSRF-Token-New`
 * Não exigir CSRF em `GET` (nem no `OPTIONS`/`HEAD` do framework)
 * **Não** exigir CSRF quando a request tem `Authorization: Bearer` (app)
 * CSRF **não** impede XSS: script no próprio origin ainda chama a API com o cookie. XSS se combate não interpolando HTML (playbook frontend)
@@ -968,7 +981,7 @@ Via middleware da API ou reverse proxy. Obrigatórios:
 
 ### Força bruta (auth)
 
-Limitar tentativas em `register`, `login`, `forgot-password`, `reset-password` e `refresh` (por IP; no login, por CPF; no forgot, por e-mail). Sem isso a senha cai em brute force.
+Limitar tentativas em `register`, `login`, `forgot-password`, `reset-password`, `refresh` e `logout-all` (por IP via slowapi; no login/register por CPF e no forgot por e-mail, limite em memória por processo). Sem isso a senha cai em brute force.
 
 * Biblioteca sugerida: `slowapi` (não exigir Redis em projeto novo)
 * `forgot-password` sempre responde igual, exista ou não o e-mail

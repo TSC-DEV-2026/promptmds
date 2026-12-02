@@ -214,6 +214,7 @@ return response.data['data'];
 
 - Autenticação via JWT obrigatória — **só Bearer**, nunca cookie
 - Access token: **15 minutos**. Refresh token: **30 dias**. Os dois são JWT. Ambos obrigatórios
+- Login e refresh enviam header `DPoP` (proof ES256). Par de chaves no aparelho; privada só no `flutter_secure_storage`
 - Login lê `access_token` e `refresh_token` do JSON (a API **não** manda `Set-Cookie` neste cliente)
 - Token enviado via header `Authorization: Bearer <token>`
 - Access e refresh armazenados com `flutter_secure_storage` (Keychain / Keystore)
@@ -234,7 +235,7 @@ lib/features/auth/
 ### Regras
 
 - Ao fazer login, salvar access e refresh no `flutter_secure_storage` e no `authProvider`
-- Ao fazer logout, chamar a API de logout (revoga o refresh) e só então limpar o storage e resetar o provider. A tela trata a sessão como encerrada na hora. O access antigo deixa de ser aceito: a API compara `auth_version` e exige um refresh vivo
+- **Sair** → `POST /auth/logout` (só este `sid`). **Sair de todos** → `POST /auth/logout-all`. Depois limpar storage e provider
 - Nunca armazenar senha
 
 ---
