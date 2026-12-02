@@ -29,7 +29,7 @@ Cada sistema de negócio é outro repositório e outro site. O app de cada siste
 
 * **API:** FastAPI + SQLAlchemy + PostgreSQL + Pydantic
 * **Site de administração:** React + Vite + TypeScript, no mesmo origin da API (stack na seção Site de administração)
-* **JWT:** `python-jose`. Access e refresh são JWT. Refresh opaco é proibido
+* **JWT:** `PyJWT[crypto]`. Emissão **EdDSA** (Ed25519) com `kid`. Janela `JWT_ACCEPT_HS256=true` valida HS256 legado. Refresh opaco é proibido
 * **Senha:** `passlib` (bcrypt). Nunca texto plano
 
 O site de administração é o login deste sistema: quem opera a base entra aqui e consulta pessoas. Academia e vendas não são telas deste site. Sem o site, o autenticador não está pronto.
@@ -78,7 +78,7 @@ A pessoa, uma vez:
 | `email_verified` | o link do e-mail foi confirmado. Não trava o login |
 | `is_active` | desativado não autentica |
 | `is_platform_admin` | opera esta base. Nasce por seed |
-| `auth_version` | inteiro. Sobe em troca de senha e ao desativar |
+| `auth_version` | inteiro. Sobe em troca de senha, desativação e **logout-all** (não sobe no logout de um aparelho) |
 
 Não existem `tenant`, `tenant_id`, CNPJ, cargo, altura, peso, comissão ou meta.
 
@@ -96,19 +96,21 @@ O browser do site de administração fala só com esta API, no mesmo origin.
 
 | Rota | Uso |
 |---|---|
-| `POST /auth/login` | e-mail + senha. Só `is_platform_admin`. Cookie HttpOnly. JSON da pessoa, sem JWT |
-| `POST /auth/refresh` | rotaciona o refresh |
-| `POST /auth/logout` | revoga o refresh e apaga os cookies |
+| `POST /auth/login` | e-mail + senha. Só `is_platform_admin`. Cookie HttpOnly. JSON da pessoa, sem JWT. Cria `sessions.sid` |
+| `POST /auth/refresh` | rotaciona o refresh da mesma `sid` |
+| `POST /auth/logout` | revoga **só** a sessão corrente (`sid`) e os refresh dela; **não** sobe `auth_version` |
+| `POST /auth/logout-all` | sobe `auth_version`, revoga todas as sessões e apaga cookies |
+| `GET /auth/sessions` | lista sessões ativas (id, client, created_at, current) |
 | `GET /auth/me` | pessoa da sessão |
 | `POST /auth/forgot-password` | resposta igual exista ou não o e-mail |
 | `POST /auth/reset-password` | token + senha nova |
-| `POST /auth/change-password` | sessão ativa. Senha atual + senha nova |
+| `POST /auth/change-password` | sessão ativa. Senha atual + senha nova. Kill global (`auth_version`) |
 | `GET /auth/verify-email` | token do e-mail |
 | `POST /auth/resend-verification` | reenvio |
 
-`X-Client: web`. Mutations com `X-CSRF-Token`. Access 15 min. Refresh 30 dias, JWT, hash no banco, rotação. Cada request compara o `auth_version` do access com o da pessoa. Refresh já revogado, reapresentado depois de 15 segundos, revoga a família.
+`X-Client: web`. Mutations com `X-CSRF-Token`. Após mutation autenticada com sucesso, o CSRF rotaciona (`q9c` novo + header `X-CSRF-Token-New`). Access 15 min. Refresh 30 dias, JWT, hash no banco, rotação. Tabela `sessions` com claim `sid` no access e no refresh. Cada request compara `auth_version` e recusa `sid` revogado. Refresh já revogado, reapresentado depois de 15 segundos, revoga a família. Login/refresh/logout/logout-all respondem `Cache-Control: no-store`. Rate limit por IP e por conta (e-mail). Logs estruturados (`event=…`); pico de abuso emite `CRITICAL` com `event=auth_abuse_alert`.
 
-Access e refresh são JWT (`python-jose`, HS256). Os dois levam `sub` numérico. No decode, desligar `verify_sub`. Com o padrão da biblioteca, `sub` inteiro vira 401 logo depois do login. O `typ` separa os dois: access não serve de refresh, e refresh não serve de access. O banco guarda só o SHA-256 do refresh, para revogar e rotacionar. O valor do cookie é o JWT.
+Access e refresh são JWT (`PyJWT`, EdDSA). Os dois levam `sub` numérico e `sid`. No decode, desligar `verify_sub`. O `typ` separa os dois. O banco guarda só o SHA-256 do refresh, amarrado a `session_id`. O valor do cookie é o JWT.
 
 Payload do access deste site:
 
@@ -116,6 +118,7 @@ Payload do access deste site:
 {
   "sub": 1,
   "auth_version": 3,
+  "sid": "…",
   "typ": "access",
   "exp": 1234567890,
   "iat": 1234567890
@@ -165,14 +168,14 @@ Estas rotas não emitem cookie de negócio e não escolhem tenant.
 * Uma pessoa, um CPF, um e-mail, uma senha, para todos os sistemas
 * O admin global entra neste site com e-mail e senha. Os sistemas de negócio conferem CPF e senha
 * Ariel na academia e na loja é o mesmo `person_id`
-* Troca de senha, desativação e logout do admin sobem `auth_version` e revogam os refresh **deste** autenticador
+* Troca de senha, desativação e **logout-all** sobem `auth_version` e revogam sessões/refresh **deste** autenticador. **Logout** revoga só o `sid` corrente
 * O sistema de negócio compara `auth_version` em cada request (cache de cerca de 60 segundos) e no refresh. Se mudou, encerra a sessão daquele sistema
 * E-mail não verificado não impede o `verify`. O e-mail segue para convite, verificação e troca de senha
 * Pessoa inativa: `verify` responde 403
 * CPF normalizado para só dígitos antes de gravar e antes de buscar
-* Access e refresh são JWT. Refresh opaco é proibido
+* Access e refresh são JWT EdDSA (`sid` obrigatório nas emissões novas). Refresh opaco é proibido
 * Nunca logar senha, hash, refresh ou `AUTHENTICATOR_API_KEY`
-* Rate limit em login, forgot, reset e refresh (`slowapi`, sem Redis obrigatório)
+* Rate limit em login, forgot, reset, refresh e logout-all (`slowapi` por IP + limite por conta no processo)
 * `/docs` desligado em produção
 * CORS só com a origem do site de administração. Os sites de academia e de vendas não são origem deste cookie
 
@@ -211,7 +214,11 @@ O link do e-mail aponta para o site que pediu a ação (o corpo do internal traz
 ```env
 DATABASE_URL=your_database_url
 JWT_SECRET_KEY=your_secret_key
-JWT_ALGORITHM=HS256
+JWT_PRIVATE_KEY=
+JWT_PUBLIC_KEY=
+JWT_KID=v1
+JWT_ACCEPT_HS256=true
+JWT_ALGORITHM=EdDSA
 ACCESS_TOKEN_EXPIRE_MINUTES=15
 REFRESH_TOKEN_EXPIRE_DAYS=30
 CORS_ORIGINS=http://localhost:5173
@@ -219,6 +226,8 @@ COOKIE_SECURE=false
 COOKIE_SAMESITE=lax
 AUTHENTICATOR_API_KEY=your_internal_key
 ```
+
+Gerar o par: `openssl genpkey -algorithm Ed25519`. Em produção as PEMs são obrigatórias. Deploy: (1) código que aceita EdDSA+HS256, (2) chaves e emissão EdDSA, (3) depois ~30 dias `JWT_ACCEPT_HS256=false`.
 
 `.env` fora do git. `.env.example` versionado. Alembic com `replace("%", "%%")` no `env.py`.
 
@@ -228,7 +237,9 @@ AUTHENTICATOR_API_KEY=your_internal_key
 
 Stack: Vite, React, TypeScript, Tailwind, shadcn/ui, Lucide (`lucide-react`), Axios, Zustand.
 
-* `withCredentials`, header `X-Client: web`, `X-CSRF-Token` nas mutations
+* `withCredentials`, header `X-Client: web`, `X-CSRF-Token` nas mutations; ler `X-CSRF-Token-New` após mutation
+* UI: **Sair** → logout do `sid`; **Sair de todos** → logout-all
+* Nginx do site: `Cross-Origin-Opener-Policy: same-origin` (sem COEP)
 * Loader fixo no topo da viewport. Não empurra o layout
 * Texto de usuário só como texto. Sem `dangerouslySetInnerHTML`
 
